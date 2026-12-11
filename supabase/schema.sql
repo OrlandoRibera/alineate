@@ -1,0 +1,2 @@
+-- Esquema aplicado al proyecto Supabase "alineate" (ftbwclndjeigdzxbihbz)
+-- players: permanentes · lineups: vencen 7 días después de creadas (pg_cron borra a diario)

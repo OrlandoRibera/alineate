@@ -1,0 +1,177 @@
+<section class="setup">
+  <input class="title-input" placeholder="Nombre del partido (ej: Pichanga del jueves)" maxlength="60"
+         [ngModel]="lineup().title" (ngModelChange)="setField('title', $event)" />
+  <div class="row2">
+    <label>
+      <span>Fecha y hora</span>
+      <input type="datetime-local" [ngModel]="lineup().date" (ngModelChange)="setField('date', $event)" />
+    </label>
+    <label>
+      <span>Cancha</span>
+      <input placeholder="Lugar" maxlength="40" [ngModel]="lineup().place" (ngModelChange)="setField('place', $event)" />
+    </label>
+  </div>
+
+  <div class="group">
+    <span class="lbl">Jugadores por equipo</span>
+    <div class="chips">
+      @for (n of FORMATS; track n) {
+        <button type="button" class="chip" [class.on]="lineup().format === n" (click)="setFormat(n)">{{ n }}</button>
+      }
+    </div>
+  </div>
+
+  <div class="group">
+    <span class="lbl">Modo</span>
+    <div class="seg">
+      <button type="button" [class.on]="lineup().teams.length === 1" (click)="setTeams(1)">Un equipo</button>
+      <button type="button" [class.on]="lineup().teams.length === 2" (click)="setTeams(2)">Partido A vs B</button>
+    </div>
+  </div>
+
+  @for (team of lineup().teams; track $index; let ti = $index) {
+    <div class="team-card">
+      <button type="button" class="team-head" (click)="kitOpen.set(kitOpen() === ti ? null : ti)">
+        <app-jersey class="mini" [kit]="team.kit" [number]="10" />
+        <div class="team-info">
+          <strong>{{ team.name }}</strong>
+          <small>{{ team.formation }} · {{ onPitch(team) }}/{{ lineup().format }} en cancha</small>
+        </div>
+        <span class="chev" [class.open]="kitOpen() === ti">⌄</span>
+      </button>
+
+      <div class="formations">
+        @for (f of FORMATIONS[lineup().format]; track f) {
+          <button type="button" class="chip sm" [class.on]="team.formation === f" (click)="setTeamField(ti, 'formation', f)">{{ f }}</button>
+        }
+      </div>
+
+      @if (kitOpen() === ti) {
+        <div class="kit">
+          <label class="full">
+            <span>Nombre del equipo</span>
+            <input maxlength="24" [ngModel]="team.name" (ngModelChange)="setTeamField(ti, 'name', $event)" />
+          </label>
+          <div class="presets">
+            @for (p of PRESETS; track $index) {
+              <button type="button" class="preset" (click)="setKit(ti, p)" aria-label="Usar camiseta prediseñada">
+                <app-jersey [kit]="p" />
+              </button>
+            }
+          </div>
+          <div class="patterns">
+            @for (p of PATTERNS; track p.id) {
+              <button type="button" class="chip sm" [class.on]="team.kit.pattern === p.id" (click)="setKit(ti, { pattern: p.id })">{{ p.label }}</button>
+            }
+          </div>
+          <div class="colors">
+            <label><input type="color" [ngModel]="team.kit.primary" (ngModelChange)="setKit(ti, { primary: $event })" /><span>Principal</span></label>
+            <label><input type="color" [ngModel]="team.kit.secondary" (ngModelChange)="setKit(ti, { secondary: $event })" /><span>Detalles</span></label>
+            <label><input type="color" [ngModel]="team.kit.numberColor" (ngModelChange)="setKit(ti, { numberColor: $event })" /><span>Número</span></label>
+            <label><input type="color" [ngModel]="team.kit.gk" (ngModelChange)="setKit(ti, { gk: $event })" /><span>Arquero</span></label>
+          </div>
+        </div>
+      }
+
+      <div class="bench-edit">
+        <span class="lbl">Suplentes</span>
+        @for (id of team.bench; track id) {
+          @if (data.playerMap().get(id) ?? lineup().snap[id]; as p) {
+            <span class="pill">{{ p.number }} · {{ p.nickname || p.name }}
+              <button type="button" (click)="removeBench(ti, id)" aria-label="Quitar">×</button>
+            </span>
+          }
+        }
+        <button type="button" class="pill add" (click)="selected.set({ team: ti, slot: -1 })">+ Agregar</button>
+      </div>
+    </div>
+  }
+</section>
+
+<section class="board">
+  <div class="board-tools">
+    <div class="seg small">
+      <button type="button" [class.on]="lineup().display === 'kit'" (click)="setField('display', 'kit')">👕 Camisetas</button>
+      <button type="button" [class.on]="lineup().display === 'photo'" (click)="setField('display', 'photo')">🙂 Fotos</button>
+    </div>
+    <button type="button" class="ghost" (click)="randomize()">🎲 Al azar</button>
+    <button type="button" class="ghost" (click)="clearAll()" [disabled]="!placedCount()">Vaciar</button>
+  </div>
+
+  <app-pitch [lineup]="lineup()" [editable]="true" [selected]="selected()" (pick)="selected.set($event)" />
+  <p class="hint">Toca una posición para elegir jugador. Elige a alguien que ya está en cancha para intercambiarlos.</p>
+</section>
+
+@if (link()) {
+  <section class="saved">
+    <div>
+      <strong>Link de la alineación</strong>
+      <small>
+        @if (expiresIn() !== null) { Se borra en {{ expiresIn() }} {{ expiresIn() === 1 ? 'día' : 'días' }} }
+      </small>
+      <code>{{ link() }}</code>
+    </div>
+    <button type="button" class="ghost" (click)="shareLink()">Compartir link</button>
+  </section>
+}
+
+<div class="actions">
+  <button type="button" class="ghost" (click)="reset()">Nueva</button>
+  <button type="button" class="ghost" (click)="save()">💾 Guardar</button>
+  <button type="button" class="primary" (click)="exportImage()">📤 Imagen</button>
+</div>
+
+<!-- Hoja para elegir jugador -->
+@if (selected(); as sel) {
+  <div class="sheet-backdrop" (click)="selected.set(null)"></div>
+  <div class="sheet" role="dialog" aria-label="Elegir jugador">
+    <div class="sheet-head">
+      <strong>
+        @if (sel.slot === -1) { Agregar suplente }
+        @else if (sel.slot === 0) { Arquero }
+        @else { Posición {{ sel.slot + 1 }} }
+        @if (lineup().teams.length === 2) { · {{ lineup().teams[sel.team].name }} }
+      </strong>
+      <button type="button" class="x" (click)="selected.set(null)" aria-label="Cerrar">×</button>
+    </div>
+
+    @if (currentId()) {
+      <div class="sheet-actions">
+        <button type="button" class="ghost" (click)="clearSlot(false)">Quitar</button>
+        <button type="button" class="ghost" (click)="clearSlot(true)">Mandar a suplentes</button>
+      </div>
+    }
+
+    <input class="search" placeholder="Buscar por nombre o número" [(ngModel)]="query" />
+
+    <ul class="plist">
+      @for (p of visiblePlayers(); track p.id) {
+        <li>
+          <button type="button" (click)="choose(p.id)" [class.current]="p.id === currentId()">
+            @if (p.photo) { <img [src]="p.photo" alt="" /> } @else { <span class="ph">{{ p.name[0] }}</span> }
+            <span class="num">{{ p.number }}</span>
+            <span class="nm">{{ p.name }} @if (p.nickname) { <em>"{{ p.nickname }}"</em> }</span>
+            <span class="tag">{{ whereLabel(p.id) }}</span>
+          </button>
+        </li>
+      } @empty {
+        <li class="empty">
+          @if (data.players().length) { Nadie con ese nombre } @else { Aún no hay jugadores. Crea uno abajo o en <a routerLink="/jugadores">Jugadores</a>. }
+        </li>
+      }
+    </ul>
+
+    <form class="quick" (ngSubmit)="quickAdd()">
+      <input name="qn" placeholder="Nuevo jugador" maxlength="40" [(ngModel)]="quickName" />
+      <input name="qnum" type="number" min="0" max="99" placeholder="#" [(ngModel)]="quickNumber" />
+      <button type="submit" class="primary" [disabled]="!quickName.trim()">Crear</button>
+    </form>
+  </div>
+}
+
+@if (busy()) {
+  <div class="busy"><span class="spin"></span>{{ busy() }}</div>
+}
+@if (toast()) {
+  <div class="toast">{{ toast() }}</div>
+}
