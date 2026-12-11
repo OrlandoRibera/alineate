@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, input, output, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, HostListener, computed, inject, input, output, signal, viewChild } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { toPng } from 'html-to-image';
 import { DataService } from '../core/data.service';
@@ -18,7 +18,7 @@ export interface SlotRef {
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="card" #card [class.vs]="lineup().teams.length === 2">
-      <header class="head">
+      <header class="head" [class.tappable]="editable()" (click)="editable() && editInfo.emit()">
         <div class="ball">⚽</div>
         <div class="titles">
           <h2>{{ lineup().title || 'Partido con amigos' }}</h2>
@@ -44,7 +44,7 @@ export interface SlotRef {
         </div>
       }
 
-      <div class="pitch" [class.big]="lineup().format >= 9">
+      <div class="pitch" #pitchEl [class.big]="lineup().format >= 9" [class.dragging]="!!drag()">
         <svg class="lines" viewBox="0 0 68 105" preserveAspectRatio="none" aria-hidden="true">
           <g fill="none" stroke="rgba(255,255,255,.55)" stroke-width=".45">
             <rect x="1.5" y="1.5" width="65" height="102" />
@@ -73,8 +73,14 @@ export interface SlotRef {
               [class.sel]="selected()?.team === ti && selected()?.slot === si"
               [style.left.%]="t.x"
               [style.top.%]="t.y"
+              [class.drag-src]="drag()?.from?.team === ti && drag()?.from?.slot === si"
+              [class.drag-over]="over() === ti + '-' + si"
+              [class.grab]="editable() && !!t.p"
+              [attr.data-slot]="ti + '-' + si"
+              [attr.aria-label]="(t.p ? t.p.name : 'Posición vacía') + (si === 0 ? ' (arquero)' : '')"
               [disabled]="!editable()"
-              (click)="pick.emit({ team: ti, slot: si })"
+              (pointerdown)="down($event, ti, si, !!t.p)"
+              (click)="tap(ti, si)"
             >
               @if (lineup().display === 'photo' && t.p?.photo) {
                 <span class="avatar">
@@ -82,12 +88,20 @@ export interface SlotRef {
                   <b [style.background]="si === 0 ? lineup().teams[ti].kit.gk : lineup().teams[ti].kit.primary"
                      [style.color]="lineup().teams[ti].kit.numberColor">{{ t.p!.number }}</b>
                 </span>
+              } @else if (t.p) {
+                <app-jersey [kit]="lineup().teams[ti].kit" [number]="t.p.number" [gk]="si === 0" />
               } @else {
-                <app-jersey [kit]="lineup().teams[ti].kit" [number]="t.p ? t.p.number : null" [gk]="si === 0" />
+                <span class="slot-empty" [class.gk]="si === 0">{{ editable() ? '+' : '' }}</span>
               }
-              <span class="name">{{ t.p ? t.p.nickname || t.p.name : editable() ? (si === 0 ? '+ Arquero' : '+') : '' }}</span>
+              <span class="name">{{ t.p ? t.p.nickname || t.p.name : editable() && si === 0 ? 'Arquero' : '' }}</span>
             </button>
           }
+        }
+
+        @if (drag(); as d) {
+          <div class="ghost" [style.left.px]="d.x" [style.top.px]="d.y">
+            <app-jersey [kit]="lineup().teams[d.from.team].kit" [number]="d.number" [gk]="d.from.slot === 0" />
+          </div>
         }
       </div>
 
@@ -126,8 +140,76 @@ export class PitchComponent {
   readonly editable = input(false);
   readonly selected = input<SlotRef | null>(null);
   readonly pick = output<SlotRef>();
+  readonly swap = output<{ a: SlotRef; b: SlotRef }>();
+  readonly editInfo = output<void>();
 
   private readonly card = viewChild.required<ElementRef<HTMLElement>>('card');
+  private readonly pitchEl = viewChild.required<ElementRef<HTMLElement>>('pitchEl');
+
+  /** Arrastre: mantener y mover un jugador para soltarlo sobre otra posición */
+  protected readonly drag = signal<{ from: SlotRef; x: number; y: number; number: number | null } | null>(null);
+  protected readonly over = signal<string | null>(null);
+  private start: { ref: SlotRef; x: number; y: number } | null = null;
+  private suppressClick = false;
+
+  protected down(e: PointerEvent, team: number, slot: number, filled: boolean): void {
+    if (!this.editable() || !filled || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    this.start = { ref: { team, slot }, x: e.clientX, y: e.clientY };
+  }
+
+  @HostListener('window:pointermove', ['$event'])
+  protected move(e: PointerEvent): void {
+    if (!this.start) return;
+    const dx = e.clientX - this.start.x;
+    const dy = e.clientY - this.start.y;
+    if (!this.drag() && Math.hypot(dx, dy) < 8) return;
+    const rect = this.pitchEl().nativeElement.getBoundingClientRect();
+    if (!this.drag()) {
+      const id = this.lineup().teams[this.start.ref.team].slots[this.start.ref.slot];
+      this.drag.set({ from: this.start.ref, x: 0, y: 0, number: id ? (this.resolve(id)?.number ?? null) : null });
+      navigator.vibrate?.(8);
+    }
+    this.drag.update((d) => (d ? { ...d, x: e.clientX - rect.left, y: e.clientY - rect.top } : d));
+    this.over.set(this.slotAt(e.clientX, e.clientY));
+  }
+
+  @HostListener('window:pointerup', ['$event'])
+  protected up(e: PointerEvent): void {
+    const d = this.drag();
+    this.start = null;
+    if (!d) return;
+    // el click que sigue al soltar no debe abrir la hoja
+    this.suppressClick = true;
+    setTimeout(() => (this.suppressClick = false), 50);
+    const target = this.slotAt(e.clientX, e.clientY);
+    this.drag.set(null);
+    this.over.set(null);
+    if (!target) return;
+    const [team, slot] = target.split('-').map(Number);
+    if (team === d.from.team && slot === d.from.slot) return;
+    navigator.vibrate?.(15);
+    this.swap.emit({ a: d.from, b: { team, slot } });
+  }
+
+  @HostListener('window:pointercancel')
+  protected cancel(): void {
+    this.start = null;
+    this.drag.set(null);
+    this.over.set(null);
+  }
+
+  protected tap(team: number, slot: number): void {
+    if (this.suppressClick) {
+      this.suppressClick = false;
+      return;
+    }
+    this.pick.emit({ team, slot });
+  }
+
+  private slotAt(x: number, y: number): string | null {
+    const el = document.elementFromPoint(x, y)?.closest('[data-slot]');
+    return el?.getAttribute('data-slot') ?? null;
+  }
 
   protected readonly tokens = computed(() => {
     const l = this.lineup();

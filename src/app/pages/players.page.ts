@@ -10,17 +10,17 @@ import { errMsg, resizePhoto, uid } from '../core/utils';
   imports: [FormsModule],
   template: `
     <div class="page">
-      <div class="head">
-        <h1>Jugadores <small>{{ data.players().length }}</small></h1>
-        <button type="button" class="primary" (click)="open()">+ Nuevo</button>
-      </div>
+      <h1>Jugadores <small>{{ data.players().length }}</small></h1>
       <p class="sub">Los perfiles se guardan siempre. Solo las alineaciones se borran a la semana.</p>
+      @if (data.players().length > 8) {
+        <input class="search" type="search" placeholder="🔍 Buscar" enterkeyhint="search" [(ngModel)]="query" />
+      }
 
       @if (!data.loaded()) {
         <p class="sub">Cargando…</p>
       }
       <ul class="grid">
-        @for (p of data.players(); track p.id) {
+        @for (p of visible(); track p.id) {
           <li>
             <button type="button" (click)="open(p)">
               @if (p.photo) {
@@ -35,11 +35,19 @@ import { errMsg, resizePhoto, uid } from '../core/utils';
           </li>
         } @empty {
           @if (data.loaded()) {
-            <li class="empty">Aún no hay jugadores. ¡Agrega a tus amigos!</li>
+            <li class="empty">
+              @if (query) { Nadie con ese nombre } @else {
+                <span class="big">👟</span>
+                <strong>Aún no hay jugadores</strong>
+                <span>Agrega a tus amigos con su número y foto.</span>
+              }
+            </li>
           }
         }
       </ul>
     </div>
+
+    <button type="button" class="fab" (click)="open()">+ Jugador</button>
 
     @if (edit(); as e) {
       <div class="sheet-backdrop" (click)="close()"></div>
@@ -59,10 +67,10 @@ import { errMsg, resizePhoto, uid } from '../core/utils';
             <input type="file" accept="image/*" (change)="pickPhoto($event)" hidden />
           </label>
           <div class="fields">
-            <label><span>Nombre</span><input name="name" required maxlength="40" [(ngModel)]="e.name" /></label>
+            <label><span>Nombre</span><input name="name" required maxlength="40" autocapitalize="words" enterkeyhint="next" [(ngModel)]="e.name" /></label>
             <div class="two">
               <label><span>Apodo</span><input name="nick" maxlength="20" placeholder="Opcional" [(ngModel)]="e.nickname" /></label>
-              <label><span>Número</span><input name="num" type="number" min="0" max="99" required [(ngModel)]="e.number" /></label>
+              <label><span>Número</span><input name="num" type="number" inputmode="numeric" min="0" max="99" required [(ngModel)]="e.number" /></label>
             </div>
           </div>
         </div>
@@ -88,9 +96,10 @@ import { errMsg, resizePhoto, uid } from '../core/utils';
     }
   `,
   styles: `
-    .head { display: flex; align-items: center; justify-content: space-between; h1 small { color: var(--muted); font-size: 15px; } }
+    :host { display: block; padding-bottom: 90px; }
+    h1 { margin-bottom: 4px; small { color: var(--muted); font-size: 15px; } }
     .sub { color: var(--muted); font-size: 13px; margin: 0 0 14px; }
-    .head h1 { margin-bottom: 6px; }
+    .search { margin-bottom: 12px; }
     .grid { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
     .grid li > button {
       width: 100%; position: relative; display: grid; justify-items: center; gap: 4px;
@@ -104,9 +113,9 @@ import { errMsg, resizePhoto, uid } from '../core/utils';
       position: absolute; top: 8px; right: 8px; min-width: 26px; padding: 2px 6px; border-radius: 999px;
       background: var(--accent); color: #0c1f14; font-weight: 800; font-size: 12px;
     }
-    .empty { grid-column: 1 / -1; text-align: center; color: var(--muted); padding: 30px 0; }
+    .empty { grid-column: 1 / -1; text-align: center; color: var(--muted); padding: 40px 10px; display: grid; gap: 6px; .big { font-size: 40px; } strong { color: var(--text); font-size: 17px; } }
     .form { display: flex; gap: 14px; margin-top: 10px; }
-    .photo { display: grid; justify-items: center; gap: 6px; cursor: pointer; flex: none; img, .ph { width: 86px; height: 86px; } }
+    .photo { display: grid; justify-items: center; gap: 6px; cursor: pointer; flex: none; img, .ph { width: 92px; height: 92px; border: 2px dashed rgba(198, 241, 53, .5); } .ph.big { font-size: 34px; } }
     .change { font-size: 12px; color: var(--accent); }
     .fields { flex: 1; display: grid; gap: 8px; }
     .two { display: grid; grid-template-columns: 1fr 80px; gap: 8px; }
@@ -124,6 +133,14 @@ export class PlayersPage {
   protected readonly busy = signal<string | null>(null);
   protected readonly toast = signal<string | null>(null);
   private photo: Blob | null = null;
+  protected query = '';
+
+  protected visible(): Player[] {
+    const q = this.query.trim().toLowerCase();
+    const list = this.data.players();
+    if (!q) return list;
+    return list.filter((p) => p.name.toLowerCase().includes(q) || (p.nickname ?? '').toLowerCase().includes(q) || String(p.number) === q);
+  }
 
   protected posLabel(id: string): string {
     return POSITIONS.find((p) => p.id === id)?.label ?? '';
