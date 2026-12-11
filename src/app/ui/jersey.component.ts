@@ -50,7 +50,7 @@ let seq = 0;
           font-weight="900"
           [attr.font-size]="String(number()).length > 1 ? 32 : 36"
           [attr.fill]="numColor()"
-          stroke="rgba(0,0,0,.55)"
+          [attr.stroke]="numStroke()"
           stroke-width="2.4"
           paint-order="stroke"
         >
@@ -74,6 +74,8 @@ export class JerseyComponent {
   protected readonly shirt = 'M30 8 L40 4 Q50 12 60 4 L70 8 L92 22 L84 40 L74 34 L74 94 L26 94 L26 34 L16 40 L8 22 Z';
   protected readonly base = computed(() => (this.gk() ? this.kit().gk : this.kit().primary));
   protected readonly numColor = computed(() => (this.gk() ? contrast(this.kit().gk) : this.kit().numberColor));
+  /** Borde del número: claro si el número es oscuro, para que se lea sobre rayas */
+  protected readonly numStroke = computed(() => (contrast(this.numColor()) === '#ffffff' ? 'rgba(255,255,255,.9)' : 'rgba(0,0,0,.55)'));
 }
 
 function contrast(hex: string): string {

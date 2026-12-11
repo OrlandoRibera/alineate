@@ -4,26 +4,10 @@ import { Router, RouterLink } from '@angular/router';
 import { DataService } from '../core/data.service';
 import { FORMATIONS, FORMATS } from '../core/formations';
 import { KIT_PRESETS, Kit, Lineup, PATTERNS, POSITIONS, Player, Team } from '../core/models';
-import { daysLeft, errMsg as msg, readLocal, shuffle, shareOrDownload, slug, uid, writeLocal } from '../core/utils';
+import { daysLeft, errMsg as msg, readLocal, shareOrDownload, slug, uid, writeLocal } from '../core/utils';
 import { JerseyComponent } from '../ui/jersey.component';
 import { PitchComponent, SlotRef } from '../ui/pitch.component';
-
-function makeTeam(name: string, kit: Kit, format: number): Team {
-  return { name, kit: { ...kit }, formation: FORMATIONS[format][0], slots: Array(format).fill(null), bench: [] };
-}
-
-function newLineup(): Lineup {
-  return {
-    id: null,
-    title: '',
-    date: '',
-    place: '',
-    format: 7,
-    display: 'kit',
-    teams: [makeTeam('Mi equipo', KIT_PRESETS[0], 7)],
-    snap: {},
-  };
-}
+import { fillRandom, makeTeam, newLineup } from '../core/lineup';
 
 type Where = { team: number; slot: number; bench: boolean } | null;
 
@@ -65,8 +49,21 @@ export class EditorPage implements OnInit {
   );
   protected readonly expiresIn = computed(() => daysLeft(this.lineup().expires_at));
 
+  /** Tip de arrastre: se muestra una vez, cuando ya hay jugadores en la cancha */
+  protected readonly tipSeen = signal(!!readLocal<boolean>('tip-drag'));
+  protected readonly showTip = computed(() => !this.tipSeen() && this.placedCount() >= 2);
+
+  protected dismissTip(): void {
+    this.tipSeen.set(true);
+    writeLocal('tip-drag', true);
+  }
+
   async ngOnInit(): Promise<void> {
     const id = this.id();
+    if (!id && !readLocal<boolean>('onboarded')) {
+      this.router.navigateByUrl('/empezar', { replaceUrl: true });
+      return;
+    }
     if (!id) return;
     this.busy.set('Cargando…');
     try {
@@ -109,6 +106,7 @@ export class EditorPage implements OnInit {
   }
 
   protected swapSlots(a: SlotRef, b: SlotRef): void {
+    if (this.showTip()) this.dismissTip();
     this.mut((l) => {
       const ta = l.teams[a.team].slots;
       const tb = l.teams[b.team].slots;
@@ -275,32 +273,7 @@ export class EditorPage implements OnInit {
       this.flash('Primero agrega jugadores');
       return;
     }
-    const gks = shuffle(players.filter((p) => p.position === 'POR'));
-    const rest = shuffle(players.filter((p) => p.position !== 'POR'));
-    this.mut((l) => {
-      const n = l.teams.length;
-      for (const t of l.teams) {
-        t.slots = Array(l.format).fill(null);
-        t.bench = [];
-      }
-      const pool = [...rest];
-      l.teams.forEach((t) => (t.slots[0] = gks.shift()?.id ?? null));
-      pool.push(...gks); // arqueros sobrantes juegan de campo
-      const shuffled = shuffle(pool);
-      let i = 0;
-      for (let s = 1; s < l.format; s++) {
-        for (let t = 0; t < n; t++) {
-          if (i < shuffled.length) l.teams[t].slots[s] = shuffled[i++].id;
-        }
-      }
-      // si faltó arquero, usa a alguien que sobre
-      for (const t of l.teams) if (!t.slots[0] && i < shuffled.length) t.slots[0] = shuffled[i++].id;
-      let t = 0;
-      while (i < shuffled.length) {
-        l.teams[t % n].bench.push(shuffled[i++].id);
-        t++;
-      }
-    });
+    this.mut((l) => fillRandom(l, players));
     this.selected.set(null);
     this.flash(this.lineup().teams.length === 2 ? 'Equipos sorteados 🎲' : 'Alineación al azar 🎲', true);
   }

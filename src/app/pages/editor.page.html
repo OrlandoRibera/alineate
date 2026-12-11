@@ -20,6 +20,7 @@
 }
 
 <section class="board">
+  <div class="pitch-wrap">
   <app-pitch
     [lineup]="lineup()"
     [editable]="true"
@@ -28,6 +29,16 @@
     (swap)="swapSlots($event.a, $event.b)"
     (editInfo)="focusInfo()"
   />
+  @if (showTip()) {
+    <div class="coach" role="dialog" aria-label="Consejo">
+      <div class="coach-anim" aria-hidden="true">
+        <span class="dot a"></span><span class="dot b"></span><span class="finger">👆</span>
+      </div>
+      <p><strong>¡Puedes arrastrar!</strong> Mantén presionado un jugador y suéltalo sobre otro para intercambiarlos.</p>
+      <button type="button" class="primary" (click)="dismissTip()">Entendido</button>
+    </div>
+  }
+  </div>
 
   <div class="board-tools">
     <div class="seg small view">
@@ -131,7 +142,10 @@
   </section>
 }
 
-<button type="button" class="new-btn" (click)="reset()">Empezar una alineación nueva</button>
+<div class="links">
+  <button type="button" class="new-btn" (click)="reset()">Empezar una alineación nueva</button>
+  <a class="new-btn" routerLink="/empezar">Ver el paso a paso</a>
+</div>
 
 <!-- Barra de acciones -->
 <div class="actions">
