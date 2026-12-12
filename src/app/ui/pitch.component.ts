@@ -3,8 +3,9 @@ import { DatePipe } from '@angular/common';
 import { toPng } from 'html-to-image';
 import { DataService } from '../core/data.service';
 import { placed } from '../core/formations';
-import { Lineup, PlayerSnap } from '../core/models';
+import { Availability, Lineup, PlayerSnap } from '../core/models';
 import { JerseyComponent } from './jersey.component';
+import { TacticLayerComponent } from './tactic-layer.component';
 
 export interface SlotRef {
   team: number;
@@ -14,7 +15,7 @@ export interface SlotRef {
 @Component({
   selector: 'app-pitch',
   standalone: true,
-  imports: [JerseyComponent, DatePipe],
+  imports: [JerseyComponent, DatePipe, TacticLayerComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="card" #card [class.vs]="lineup().teams.length === 2">
@@ -64,6 +65,10 @@ export interface SlotRef {
           </g>
         </svg>
 
+        @if (lineup().tactic && lineup().showTactic) {
+          <app-tactic-layer [shapes]="lineup().tactic!.shapes" [team]="lineup().tactic!.team" [teamCount]="lineup().teams.length" />
+        }
+
         @for (team of tokens(); track $index; let ti = $index) {
           @for (t of team; track $index; let si = $index) {
             <button
@@ -94,6 +99,9 @@ export interface SlotRef {
                 <span class="slot-empty" [class.gk]="si === 0">{{ editable() ? '+' : '' }}</span>
               }
               <span class="name">{{ t.p ? t.p.nickname || t.p.name : editable() && si === 0 ? 'Arquero' : '' }}</span>
+              @if (t.id && availability()[t.id]; as st) {
+                <i class="av" [attr.data-st]="st" [attr.aria-label]="AV_LABEL[st]">{{ AV_ICON[st] }}</i>
+              }
             </button>
           }
         }
@@ -118,9 +126,12 @@ export interface SlotRef {
                 <span class="lbl">{{ lineup().teams.length === 2 ? team.name : 'Suplentes' }}</span>
                 @for (id of team.bench; track id) {
                   @if (resolve(id); as p) {
-                    <span class="sub">
+                    <span class="sub" [attr.data-st]="availability()[id] || null">
                       <b [style.background]="team.kit.primary" [style.color]="team.kit.numberColor">{{ p.number }}</b>
                       {{ p.nickname || p.name }}
+                      @if (availability()[id]; as st) {
+                        <span class="st">{{ AV_ICON[st] }}</span>
+                      }
                     </span>
                   }
                 }
@@ -128,6 +139,9 @@ export interface SlotRef {
             }
           }
         </div>
+      }
+      @if (lineup().tactic && lineup().showTactic) {
+        <div class="tactic-note">📋 <b>{{ lineup().tactic!.name }}</b></div>
       }
       <footer class="foot">alineate</footer>
     </div>
@@ -139,6 +153,9 @@ export class PitchComponent {
   readonly lineup = input.required<Lineup>();
   readonly editable = input(false);
   readonly selected = input<SlotRef | null>(null);
+  readonly availability = input<Record<string, Availability>>({});
+  protected readonly AV_ICON: Record<Availability, string> = { si: '✓', duda: '?', no: '✕' };
+  protected readonly AV_LABEL: Record<Availability, string> = { si: 'Confirmado', duda: 'En duda', no: 'No viene' };
   readonly pick = output<SlotRef>();
   readonly swap = output<{ a: SlotRef; b: SlotRef }>();
   readonly editInfo = output<void>();
@@ -216,6 +233,7 @@ export class PitchComponent {
     return l.teams.map((team, ti) =>
       placed(team.formation, ti, l.teams.length).map((s, si) => ({
         ...s,
+        id: team.slots[si],
         p: team.slots[si] ? this.resolve(team.slots[si]!) : null,
       })),
     );

@@ -268,3 +268,56 @@ input[type='datetime-local'] { font-size: 14px; padding-inline: 8px; }
   padding-top: 10px;
   border-top: 1px solid var(--line);
 }
+
+/* ---- disponibilidad ---- */
+.panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; h3 { margin: 0; } }
+.counts { display: flex; gap: 6px; b { font-size: 12px; padding: 3px 8px; border-radius: 999px; } .si { background: rgba(22,163,74,.2); color: #4ade80; } .duda { background: rgba(217,119,6,.2); color: #fbbf24; } .no { background: rgba(220,38,38,.2); color: #f87171; } }
+.muted { color: var(--muted); font-size: 13px; margin: 0 0 10px; line-height: 1.4; &.small { font-size: 12px; margin: 8px 0 0; text-align: center; } }
+.team-lbl { font-size: 12px; font-weight: 800; color: var(--muted); margin: 10px 0 4px; }
+.av-list { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 4px; }
+.av-list li {
+  display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 8px; border-radius: 12px; background: rgba(255,255,255,.03);
+  &.bench { background: rgba(255,255,255,.06); }
+  &[data-st='no'] .who { opacity: .5; }
+  .num { min-width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: rgba(255,255,255,.12); font-size: 12px; font-weight: 800; }
+  .who { flex: 1; min-width: 0; display: grid; strong { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } small { font-size: 11px; color: var(--muted); } }
+  .up { width: 34px; height: 34px; border-radius: 10px; border: 1px solid var(--accent); background: none; color: var(--accent); font-weight: 900; cursor: pointer; }
+}
+.av-btns { display: flex; gap: 4px; }
+.avb {
+  width: 38px; height: 38px; border-radius: 10px; border: 1px solid var(--line); background: rgba(255,255,255,.04);
+  color: var(--muted); font-weight: 900; font-size: 15px; cursor: pointer;
+  &.si.on { background: #16a34a; border-color: #16a34a; color: #fff; }
+  &.duda.on { background: #d97706; border-color: #d97706; color: #fff; }
+  &.no.on { background: #dc2626; border-color: #dc2626; color: #fff; }
+}
+.wide { width: 100%; min-height: 46px; display: block; text-align: center; text-decoration: none; }
+.pill[data-st='si'] { border-color: rgba(74,222,128,.6); }
+.pill[data-st='no'] { opacity: .5; text-decoration: line-through; }
+
+/* ---- táctica ---- */
+.switch { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); cursor: pointer; input { width: 20px; height: 20px; accent-color: #c6f135; } span { font-size: 13px; } }
+.tactic-cur { display: grid; gap: 10px; strong { font-size: 16px; } }
+.notes { white-space: pre-line; color: var(--muted); font-size: 13px; line-height: 1.5; margin: 0; }
+.row-btns { display: flex; gap: 8px; flex-wrap: wrap; > * { flex: 1; } }
+
+/* ---- foto camiseta ---- */
+.kit-photo {
+  display: flex; gap: 14px; align-items: center; margin-bottom: 12px;
+  .kit-preview { width: 78px; flex: none; }
+  > div { flex: 1; display: grid; gap: 6px; small { color: var(--muted); font-size: 12px; } }
+}
+.file-btn { display: grid; place-items: center; text-align: center; cursor: pointer; }
+
+/* ---- hojas ---- */
+.share-list, .tactic-list { display: grid; gap: 8px; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 4px; }
+.share-opt, .tac {
+  display: flex; align-items: center; gap: 12px; text-align: left; padding: 12px; border-radius: 14px;
+  border: 1px solid var(--line); background: rgba(255,255,255,.04); color: var(--text); cursor: pointer;
+  .ico { font-size: 26px; width: 36px; text-align: center; }
+  > span:last-child { display: grid; gap: 2px; small { color: var(--muted); font-size: 12px; } }
+}
+.tac-mini { width: 54px; flex: none; }
+.tactic-list .sep { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 6px 2px 0; }
+.create { margin-top: 6px; }
+.plist .no { color: #f87171 !important; }

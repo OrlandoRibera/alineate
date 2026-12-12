@@ -1,4 +1,3 @@
-<!-- Controles rápidos -->
 <section class="quickbar">
   <div class="scroller" role="group" aria-label="Jugadores por equipo">
     @for (n of FORMATS; track n) {
@@ -14,30 +13,31 @@
 @if (data.loaded() && !data.players().length) {
   <a class="onboard" routerLink="/jugadores">
     <span class="em">👋</span>
-    <span><strong>Primero agrega a tus amigos</strong><small>Nombre, número y foto. Se guardan para siempre.</small></span>
+    <span><strong>Primero agrega a tus amigos</strong><small>Nombre, número y foto. Quedan guardados en tu cuenta.</small></span>
     <span class="go">›</span>
   </a>
 }
 
 <section class="board">
   <div class="pitch-wrap">
-  <app-pitch
-    [lineup]="lineup()"
-    [editable]="true"
-    [selected]="selected()"
-    (pick)="selected.set($event)"
-    (swap)="swapSlots($event.a, $event.b)"
-    (editInfo)="focusInfo()"
-  />
-  @if (showTip()) {
-    <div class="coach" role="dialog" aria-label="Consejo">
-      <div class="coach-anim" aria-hidden="true">
-        <span class="dot a"></span><span class="dot b"></span><span class="finger">👆</span>
+    <app-pitch
+      [lineup]="lineup()"
+      [editable]="true"
+      [selected]="selected()"
+      [availability]="availability()"
+      (pick)="selected.set($event)"
+      (swap)="swapSlots($event.a, $event.b)"
+      (editInfo)="focusInfo()"
+    />
+    @if (showTip()) {
+      <div class="coach" role="dialog" aria-label="Consejo">
+        <div class="coach-anim" aria-hidden="true">
+          <span class="dot a"></span><span class="dot b"></span><span class="finger">👆</span>
+        </div>
+        <p><strong>¡Puedes arrastrar!</strong> Mantén presionado un jugador y suéltalo sobre otro para intercambiarlos.</p>
+        <button type="button" class="primary" (click)="dismissTip()">Entendido</button>
       </div>
-      <p><strong>¡Puedes arrastrar!</strong> Mantén presionado un jugador y suéltalo sobre otro para intercambiarlos.</p>
-      <button type="button" class="primary" (click)="dismissTip()">Entendido</button>
-    </div>
-  }
+    }
   </div>
 
   <div class="board-tools">
@@ -50,6 +50,97 @@
     <button type="button" class="icon-btn" (click)="clearAll()" [disabled]="!placedCount()" aria-label="Vaciar cancha" title="Vaciar">🧹</button>
   </div>
   <p class="hint">Toca una posición para elegir · Mantén y arrastra para intercambiar</p>
+</section>
+
+<!-- ¿Quién viene? -->
+<section class="panel avail">
+  <div class="panel-head">
+    <h3>¿Quién viene?</h3>
+    @if (avCount().total) {
+      <span class="counts">
+        <b class="si">{{ avCount().si }} ✓</b>
+        <b class="duda">{{ avCount().duda }} ?</b>
+        <b class="no">{{ avCount().no }} ✕</b>
+      </span>
+    }
+  </div>
+  @if (!avCount().total) {
+    <p class="muted">Pon jugadores en la cancha o en la banca para marcar quién confirmó.</p>
+  } @else {
+    @for (r of roster(); track r.ti) {
+      @if (lineup().teams.length === 2) {
+        <p class="team-lbl">{{ r.name }}</p>
+      }
+      <ul class="av-list">
+        @for (id of r.bench; track id) {
+          @if (resolve(id); as p) {
+            <li class="bench" [attr.data-st]="availability()[id] || null">
+              <span class="num">{{ p.number }}</span>
+              <span class="who"><strong>{{ p.nickname || p.name }}</strong><small>Suplente</small></span>
+              @if (availability()[id] === 'si') {
+                <button type="button" class="up" (click)="promote(r.ti, id)" aria-label="Subir a la cancha">↑</button>
+              }
+              <span class="av-btns">
+                @for (a of AV; track a.id) {
+                  <button type="button" [class]="'avb ' + a.id" [class.on]="availability()[id] === a.id" (click)="setAv(id, a.id)" [attr.aria-label]="a.label">{{ a.icon }}</button>
+                }
+              </span>
+            </li>
+          }
+        }
+        @for (id of r.starters; track id) {
+          @if (resolve(id); as p) {
+            <li [attr.data-st]="availability()[id] || null">
+              <span class="num">{{ p.number }}</span>
+              <span class="who"><strong>{{ p.nickname || p.name }}</strong><small>Titular</small></span>
+              <span class="av-btns">
+                @for (a of AV; track a.id) {
+                  <button type="button" [class]="'avb ' + a.id" [class.on]="availability()[id] === a.id" (click)="setAv(id, a.id)" [attr.aria-label]="a.label">{{ a.icon }}</button>
+                }
+              </span>
+            </li>
+          }
+        }
+      </ul>
+    }
+    <button type="button" class="ghost wide" (click)="shareLink()">🔗 Pedir confirmación por link</button>
+    <p class="muted small">Tus amigos abren el link, tocan su nombre y responden. Lo ves aquí al instante.</p>
+  }
+</section>
+
+<!-- Táctica -->
+<section class="panel tactic">
+  <div class="panel-head">
+    <h3>Táctica</h3>
+    @if (lineup().tactic) {
+      <label class="switch">
+        <input type="checkbox" [ngModel]="!!lineup().showTactic" (ngModelChange)="setField('showTactic', $event)" />
+        <span>En la cancha</span>
+      </label>
+    }
+  </div>
+  @if (lineup().tactic; as t) {
+    <div class="tactic-cur">
+      <strong>📋 {{ t.name }}</strong>
+      @if (lineup().teams.length === 2) {
+        <div class="seg small">
+          @for (team of lineup().teams; track $index; let ti = $index) {
+            <button type="button" [class.on]="t.team === ti" (click)="setTacticTeam(ti)">{{ team.name }}</button>
+          }
+        </div>
+      }
+      @if (t.notes) {
+        <p class="notes">{{ t.notes }}</p>
+      }
+      <div class="row-btns">
+        <button type="button" class="ghost" (click)="tacticOpen.set(true)">Cambiar</button>
+        <button type="button" class="ghost" (click)="removeTactic()">Quitar</button>
+      </div>
+    </div>
+  } @else {
+    <p class="muted">Elige una sugerida o una que hayas dibujado. Se muestra con flechas en la cancha y en la imagen.</p>
+    <button type="button" class="ghost wide" (click)="tacticOpen.set(true)">📋 Elegir táctica</button>
+  }
 </section>
 
 <!-- Datos del partido -->
@@ -92,21 +183,47 @@
 
     @if (kitOpen() === ti) {
       <div class="kit">
-        <div class="presets">
-          @for (p of PRESETS; track $index) {
-            <button type="button" class="preset" (click)="setKit(ti, p)" aria-label="Usar camiseta prediseñada">
-              <app-jersey [kit]="p" />
-            </button>
-          }
+        <div class="kit-photo">
+          <app-jersey class="kit-preview" [kit]="team.kit" [number]="10" />
+          <div>
+            <strong>Foto de tu camiseta</strong>
+            <small>Mejor de frente y con fondo liso.</small>
+            <div class="row-btns">
+              <label class="ghost file-btn">
+                📷 {{ team.kit.image ? 'Cambiar foto' : 'Subir foto' }}
+                <input type="file" accept="image/*" hidden (change)="pickKitPhoto(ti, $event)" />
+              </label>
+              @if (team.kit.image) {
+                <button type="button" class="ghost" (click)="setKit(ti, { image: null })">Quitar</button>
+              }
+            </div>
+            @if (team.kit.image) {
+              <div class="seg small">
+                <button type="button" [class.on]="(team.kit.imageMode ?? 'shape') === 'shape'" (click)="setKit(ti, { imageMode: 'shape' })">Silueta</button>
+                <button type="button" [class.on]="team.kit.imageMode === 'full'" (click)="setKit(ti, { imageMode: 'full' })">Foto completa</button>
+              </div>
+            }
+          </div>
         </div>
-        <div class="scroller patterns">
-          @for (p of PATTERNS; track p.id) {
-            <button type="button" class="chip sm" [class.on]="team.kit.pattern === p.id" (click)="setKit(ti, { pattern: p.id })">{{ p.label }}</button>
-          }
-        </div>
+        @if (!team.kit.image) {
+          <div class="presets">
+            @for (p of PRESETS; track $index) {
+              <button type="button" class="preset" (click)="setKit(ti, p)" aria-label="Usar camiseta prediseñada">
+                <app-jersey [kit]="p" />
+              </button>
+            }
+          </div>
+          <div class="scroller patterns">
+            @for (p of PATTERNS; track p.id) {
+              <button type="button" class="chip sm" [class.on]="team.kit.pattern === p.id" (click)="setKit(ti, { pattern: p.id })">{{ p.label }}</button>
+            }
+          </div>
+        }
         <div class="colors">
-          <label><input type="color" [ngModel]="team.kit.primary" (ngModelChange)="setKit(ti, { primary: $event }, false)" /><span>Principal</span></label>
-          <label><input type="color" [ngModel]="team.kit.secondary" (ngModelChange)="setKit(ti, { secondary: $event }, false)" /><span>Detalles</span></label>
+          @if (!team.kit.image) {
+            <label><input type="color" [ngModel]="team.kit.primary" (ngModelChange)="setKit(ti, { primary: $event }, false)" /><span>Principal</span></label>
+            <label><input type="color" [ngModel]="team.kit.secondary" (ngModelChange)="setKit(ti, { secondary: $event }, false)" /><span>Detalles</span></label>
+          }
           <label><input type="color" [ngModel]="team.kit.numberColor" (ngModelChange)="setKit(ti, { numberColor: $event }, false)" /><span>Número</span></label>
           <label><input type="color" [ngModel]="team.kit.gk" (ngModelChange)="setKit(ti, { gk: $event }, false)" /><span>Arquero</span></label>
         </div>
@@ -116,8 +233,8 @@
     <div class="bench-edit">
       <span class="lbl">Suplentes</span>
       @for (id of team.bench; track id) {
-        @if (data.playerMap().get(id) ?? lineup().snap[id]; as p) {
-          <span class="pill">
+        @if (resolve(id); as p) {
+          <span class="pill" [attr.data-st]="availability()[id] || null">
             <b>{{ p.number }}</b> {{ p.nickname || p.name }}
             <button type="button" (click)="removeBench(ti, id)" [attr.aria-label]="'Quitar a ' + p.name">×</button>
           </span>
@@ -131,14 +248,10 @@
 @if (link()) {
   <section class="panel saved">
     <div>
-      <strong>✅ Guardada</strong>
-      <small>
-        @if (expiresIn() !== null) {
-          El link se borra en {{ expiresIn() }} {{ expiresIn() === 1 ? 'día' : 'días' }}
-        }
-      </small>
+      <strong>🔗 Link activo</strong>
+      <small>Cualquiera con el link puede ver la alineación y confirmar.</small>
     </div>
-    <button type="button" class="ghost" (click)="shareLink()">🔗 Compartir link</button>
+    <button type="button" class="ghost" (click)="unshare()">Desactivar</button>
   </section>
 }
 
@@ -147,13 +260,67 @@
   <a class="new-btn" routerLink="/empezar">Ver el paso a paso</a>
 </div>
 
-<!-- Barra de acciones -->
 <div class="actions">
   <button type="button" class="ghost" (click)="save()">💾 Guardar</button>
-  <button type="button" class="primary" (click)="exportImage()">📤 Compartir imagen</button>
+  <button type="button" class="primary" (click)="shareOpen.set(true)">📤 Compartir</button>
 </div>
 
-<!-- Hoja para elegir jugador -->
+<!-- Compartir / exportar -->
+@if (shareOpen()) {
+  <div class="sheet-backdrop" (click)="shareOpen.set(false)"></div>
+  <div class="sheet" role="dialog" aria-label="Compartir">
+    <div class="sheet-head">
+      <strong>Compartir</strong>
+      <button type="button" class="x" (click)="shareOpen.set(false)" aria-label="Cerrar">×</button>
+    </div>
+    <div class="share-list">
+      <button type="button" class="share-opt" (click)="exportImage()">
+        <span class="ico">🖼️</span>
+        <span><strong>Imagen</strong><small>La cancha como foto para el chat o para guardar</small></span>
+      </button>
+      <button type="button" class="share-opt" (click)="shareLink()">
+        <span class="ico">🔗</span>
+        <span><strong>Link para confirmar</strong><small>Ven la alineación y marcan si van, sin instalar nada</small></span>
+      </button>
+      <button type="button" class="share-opt" (click)="shareAsText()">
+        <span class="ico">💬</span>
+        <span><strong>Texto para WhatsApp</strong><small>Lista de titulares y suplentes con quién confirmó</small></span>
+      </button>
+    </div>
+  </div>
+}
+
+<!-- Elegir táctica -->
+@if (tacticOpen()) {
+  <div class="sheet-backdrop" (click)="tacticOpen.set(false)"></div>
+  <div class="sheet" role="dialog" aria-label="Elegir táctica">
+    <div class="sheet-head">
+      <strong>Elegir táctica · F{{ lineup().format }}</strong>
+      <button type="button" class="x" (click)="tacticOpen.set(false)" aria-label="Cerrar">×</button>
+    </div>
+    <div class="tactic-list">
+      @if (myTactics().length) {
+        <p class="sep">Mis tácticas</p>
+        @for (t of myTactics(); track t.id) {
+          <button type="button" class="tac" (click)="applyTactic(t)">
+            <app-tactic-board class="tac-mini" [formation]="t.formation" [shapes]="t.shapes" [mini]="true" />
+            <span><strong>{{ t.name }}</strong><small>F{{ t.format }} · {{ t.formation }}</small></span>
+          </button>
+        }
+      }
+      <p class="sep">Sugeridas</p>
+      @for (t of suggested(); track t.id) {
+        <button type="button" class="tac" (click)="applyTactic(t)">
+          <app-tactic-board class="tac-mini" [formation]="t.formation" [shapes]="t.shapes" [mini]="true" />
+          <span><strong>{{ t.emoji }} {{ t.name }}</strong><small>{{ t.summary }} · {{ t.formation }}</small></span>
+        </button>
+      }
+      <a class="ghost wide create" routerLink="/tacticas/nueva">✏️ Dibujar mi propia táctica</a>
+    </div>
+  </div>
+}
+
+<!-- Elegir jugador -->
 @if (selected(); as sel) {
   <div class="sheet-backdrop" (click)="selected.set(null)"></div>
   <div class="sheet" role="dialog" aria-label="Elegir jugador">
@@ -198,7 +365,7 @@
             }
             <span class="nm">
               <strong>{{ p.nickname || p.name }}</strong>
-              <small>#{{ p.number }} · {{ posLabel(p.position) }}@if (whereLabel(p.id); as w) { · <em>{{ w }}</em> }</small>
+              <small>#{{ p.number }} · {{ posLabel(p.position) }}@if (whereLabel(p.id); as w) { · <em>{{ w }}</em> }@if (availability()[p.id] === 'no') { · <em class="no">no viene</em> }</small>
             </span>
             @if (p.id === currentId()) {
               <span class="check">✓</span>

@@ -16,6 +16,12 @@ import { errMsg, resizePhoto, uid } from '../core/utils';
         <input class="search" type="search" placeholder="🔍 Buscar" enterkeyhint="search" [(ngModel)]="query" />
       }
 
+      @if (legacy() > 0) {
+        <div class="legacy">
+          <span>📦 Encontramos {{ legacy() }} jugadores/alineaciones creados antes del login.</span>
+          <button type="button" class="primary" (click)="claim()" [disabled]="busy()">Importar a mi cuenta</button>
+        </div>
+      }
       @if (!data.loaded()) {
         <p class="sub">Cargando…</p>
       }
@@ -100,6 +106,7 @@ import { errMsg, resizePhoto, uid } from '../core/utils';
     h1 { margin-bottom: 4px; small { color: var(--muted); font-size: 15px; } }
     .sub { color: var(--muted); font-size: 13px; margin: 0 0 14px; }
     .search { margin-bottom: 12px; }
+    .legacy { display: grid; gap: 10px; padding: 14px; margin-bottom: 14px; border-radius: 14px; background: rgba(198,241,53,.1); border: 1px dashed rgba(198,241,53,.5); font-size: 14px; button { min-height: 44px; } }
     .grid { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
     .grid li > button {
       width: 100%; position: relative; display: grid; justify-items: center; gap: 4px;
@@ -134,6 +141,24 @@ export class PlayersPage {
   protected readonly toast = signal<string | null>(null);
   private photo: Blob | null = null;
   protected query = '';
+  protected readonly legacy = signal(0);
+
+  constructor() {
+    this.data.legacyCount().then((n) => this.legacy.set(n));
+  }
+
+  protected async claim(): Promise<void> {
+    this.busy.set('Importando…');
+    try {
+      const r = await this.data.claimLegacy();
+      this.legacy.set(0);
+      this.flash(`Importados ${r.players} jugadores y ${r.lineups} alineaciones ✅`);
+    } catch (e) {
+      this.flash(errMsg(e));
+    } finally {
+      this.busy.set(null);
+    }
+  }
 
   protected visible(): Player[] {
     const q = this.query.trim().toLowerCase();

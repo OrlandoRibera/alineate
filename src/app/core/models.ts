@@ -7,6 +7,40 @@ export interface Kit {
   pattern: Pattern;
   numberColor: string;
   gk: string; // color del arquero
+  image?: string | null; // foto de la camiseta subida por el usuario
+  imageMode?: 'shape' | 'full'; // recortada en silueta o la foto completa
+}
+
+export type Availability = 'si' | 'duda' | 'no';
+
+/** Trazo de una táctica, en coordenadas 0-100 de un equipo que ataca hacia arriba */
+export interface Shape {
+  type: 'run' | 'pass' | 'zone';
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  color?: string;
+}
+
+export interface Tactic {
+  id: string;
+  name: string;
+  format: number;
+  formation: string;
+  notes: string;
+  shapes: Shape[];
+  builtIn?: boolean;
+  emoji?: string;
+  summary?: string;
+}
+
+/** Copia de la táctica guardada dentro de la alineación */
+export interface TacticSnap {
+  name: string;
+  notes: string;
+  shapes: Shape[];
+  team: number; // a qué equipo se aplica
 }
 
 export interface Player {
@@ -44,8 +78,12 @@ export interface Lineup {
   display: 'kit' | 'photo';
   teams: Team[]; // 1 o 2
   snap: Record<string, PlayerSnap>;
+  tactic?: TacticSnap | null;
+  showTactic?: boolean;
+  shared?: boolean;
+  owner_name?: string | null;
   created_at?: string;
-  expires_at?: string;
+  updated_at?: string;
 }
 
 export const POSITIONS: { id: Position; label: string }[] = [

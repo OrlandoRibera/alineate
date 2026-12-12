@@ -3,18 +3,21 @@ import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { DataService } from '../core/data.service';
 import { FORMATIONS, FORMATS } from '../core/formations';
-import { KIT_PRESETS, Kit, Lineup, PATTERNS, POSITIONS, Player, Team } from '../core/models';
-import { daysLeft, errMsg as msg, readLocal, shareOrDownload, slug, uid, writeLocal } from '../core/utils';
+import { fillRandom, makeTeam, newLineup } from '../core/lineup';
+import { Availability, KIT_PRESETS, Kit, Lineup, PATTERNS, POSITIONS, Player, PlayerSnap, Tactic, Team } from '../core/models';
+import { lineupText } from '../core/share';
+import { suggestedTactics } from '../core/tactics';
+import { errMsg as msg, resizeKit, shareOrDownload, slug, uid } from '../core/utils';
 import { JerseyComponent } from '../ui/jersey.component';
 import { PitchComponent, SlotRef } from '../ui/pitch.component';
-import { fillRandom, makeTeam, newLineup } from '../core/lineup';
+import { TacticBoardComponent } from '../ui/tactic-board.component';
 
 type Where = { team: number; slot: number; bench: boolean } | null;
 
 @Component({
   selector: 'app-editor',
   standalone: true,
-  imports: [FormsModule, PitchComponent, JerseyComponent, RouterLink],
+  imports: [FormsModule, PitchComponent, JerseyComponent, RouterLink, TacticBoardComponent],
   templateUrl: './editor.page.html',
   styleUrl: './editor.page.scss',
 })
@@ -22,20 +25,30 @@ export class EditorPage implements OnInit {
   protected readonly data = inject(DataService);
   private readonly router = inject(Router);
   readonly id = input<string>();
+  /** ?tactic=<id> desde la pantalla de tácticas */
+  readonly tactic = input<string>();
 
   protected readonly FORMATS = FORMATS;
   protected readonly FORMATIONS = FORMATIONS;
   protected readonly PATTERNS = PATTERNS;
   protected readonly PRESETS = KIT_PRESETS;
+  protected readonly AV: { id: Availability; icon: string; label: string }[] = [
+    { id: 'si', icon: '✓', label: 'Voy' },
+    { id: 'duda', icon: '?', label: 'Duda' },
+    { id: 'no', icon: '✕', label: 'No' },
+  ];
 
-  protected readonly lineup = signal<Lineup>(readLocal<Lineup>('draft') ?? newLineup());
+  protected readonly lineup = signal<Lineup>(this.data.readDraft() ?? newLineup());
+  protected readonly availability = signal<Record<string, Availability>>({});
   protected readonly selected = signal<SlotRef | null>(null);
   protected readonly kitOpen = signal<number | null>(null);
   protected readonly busy = signal<string | null>(null);
   protected readonly toast = signal<{ text: string; undo: boolean } | null>(null);
+  protected readonly shareOpen = signal(false);
+  protected readonly tacticOpen = signal(false);
+  protected readonly myTactics = signal<Tactic[]>([]);
   private readonly history = signal<Lineup[]>([]);
   protected readonly canUndo = computed(() => this.history().length > 0);
-  protected readonly link = signal<string | null>(null);
   protected query = '';
   protected quickName = '';
   protected quickNumber: number | null = null;
@@ -44,36 +57,69 @@ export class EditorPage implements OnInit {
   private readonly info = viewChild.required<ElementRef<HTMLElement>>('info');
   private readonly titleInput = viewChild.required<ElementRef<HTMLInputElement>>('titleInput');
 
-  protected readonly placedCount = computed(
-    () => this.lineup().teams.reduce((n, t) => n + t.slots.filter(Boolean).length, 0),
-  );
-  protected readonly expiresIn = computed(() => daysLeft(this.lineup().expires_at));
+  protected readonly placedCount = computed(() => this.lineup().teams.reduce((n, t) => n + t.slots.filter(Boolean).length, 0));
+  protected readonly link = computed(() => (this.lineup().id && this.lineup().shared ? location.origin + '/a/' + this.lineup().id : null));
+  protected readonly suggested = computed(() => suggestedTactics(this.lineup().format));
 
-  /** Tip de arrastre: se muestra una vez, cuando ya hay jugadores en la cancha */
-  protected readonly tipSeen = signal(!!readLocal<boolean>('tip-drag'));
+  /** Todos los convocados (titulares y suplentes) para marcar quién viene */
+  protected readonly roster = computed(() =>
+    this.lineup().teams.map((t, ti) => ({ ti, name: t.name, starters: t.slots.filter((x): x is string => !!x), bench: t.bench })),
+  );
+  protected readonly avCount = computed(() => {
+    const av = this.availability();
+    const ids = this.roster().flatMap((r) => [...r.starters, ...r.bench]);
+    return {
+      si: ids.filter((i) => av[i] === 'si').length,
+      duda: ids.filter((i) => av[i] === 'duda').length,
+      no: ids.filter((i) => av[i] === 'no').length,
+      total: ids.length,
+    };
+  });
+
+  protected readonly tipSeen = signal(this.data.readFlag('tip-drag'));
   protected readonly showTip = computed(() => !this.tipSeen() && this.placedCount() >= 2);
 
   protected dismissTip(): void {
     this.tipSeen.set(true);
-    writeLocal('tip-drag', true);
+    this.data.writeFlag('tip-drag');
   }
 
   async ngOnInit(): Promise<void> {
     const id = this.id();
-    if (!id && !readLocal<boolean>('onboarded')) {
+    if (!id && !this.data.readFlag('onboarded')) {
       this.router.navigateByUrl('/empezar', { replaceUrl: true });
       return;
     }
-    if (!id) return;
-    this.busy.set('Cargando…');
+    this.data.listTactics().then((t) => this.myTactics.set(t)).catch(() => null);
+    if (id) {
+      this.busy.set('Cargando…');
+      try {
+        const l = await this.data.getLineup(id);
+        if (l) {
+          this.lineup.set(l);
+          this.data.writeDraft(l);
+        } else this.flash('No encontramos esa alineación');
+      } catch (e) {
+        this.flash(msg(e));
+      } finally {
+        this.busy.set(null);
+      }
+    }
+    await this.loadAvailability();
+    const t = this.tactic();
+    if (t) await this.applyTacticById(t);
+  }
+
+  private async loadAvailability(): Promise<void> {
+    const id = this.lineup().id;
+    if (!id) {
+      this.availability.set({});
+      return;
+    }
     try {
-      const l = await this.data.getLineup(id);
-      if (l) this.lineup.set(l);
-      else this.flash('Esa alineación ya venció o no existe');
-    } catch (e) {
-      this.flash(msg(e));
-    } finally {
-      this.busy.set(null);
+      this.availability.set(await this.data.getAvailability(id));
+    } catch {
+      /* sin conexión: se mantiene lo que había */
     }
   }
 
@@ -83,18 +129,18 @@ export class EditorPage implements OnInit {
     const next = structuredClone(this.lineup());
     fn(next);
     this.lineup.set(next);
-    writeLocal('draft', next);
+    this.data.writeDraft(next);
   }
 
-  protected setField<K extends 'title' | 'date' | 'place' | 'display'>(k: K, v: Lineup[K]): void {
-    this.mut((l) => (l[k] = v), k === 'display');
+  protected setField<K extends 'title' | 'date' | 'place' | 'display' | 'showTactic'>(k: K, v: Lineup[K]): void {
+    this.mut((l) => (l[k] = v), k === 'display' || k === 'showTactic');
   }
 
   protected undo(): void {
     const h = this.history();
     if (!h.length) return;
     this.lineup.set(h[h.length - 1]);
-    writeLocal('draft', h[h.length - 1]);
+    this.data.writeDraft(h[h.length - 1]);
     this.history.set(h.slice(0, -1));
     this.selected.set(null);
     this.toast.set(null);
@@ -120,7 +166,10 @@ export class EditorPage implements OnInit {
     return POSITIONS.find((p) => p.id === id)?.label ?? '';
   }
 
-  /** Disponibles primero, luego los que ya están en el partido */
+  protected resolve(id: string): PlayerSnap | null {
+    return this.data.playerMap().get(id) ?? this.lineup().snap[id] ?? null;
+  }
+
   protected sortedPlayers(): Player[] {
     const l = this.lineup();
     const list = this.visiblePlayers();
@@ -162,6 +211,7 @@ export class EditorPage implements OnInit {
         l.teams.push(makeTeam('Equipo B', KIT_PRESETS[1], l.format));
       } else if (count === 1 && l.teams.length === 2) {
         l.teams.pop();
+        if (l.tactic) l.tactic.team = 0;
       }
     });
     this.kitOpen.set(null);
@@ -172,13 +222,32 @@ export class EditorPage implements OnInit {
     this.mut((l) => Object.assign(l.teams[ti].kit, patch), track);
   }
 
+  // ---------- foto de camiseta ----------
+  protected async pickKitPhoto(ti: number, ev: Event): Promise<void> {
+    const el = ev.target as HTMLInputElement;
+    const file = el.files?.[0];
+    el.value = '';
+    if (!file) return;
+    this.busy.set('Subiendo camiseta…');
+    try {
+      const blob = await resizeKit(file);
+      const url = await this.data.uploadKit(blob);
+      this.setKit(ti, { image: url, imageMode: this.lineup().teams[ti].kit.imageMode ?? 'shape' });
+      this.flash('Camiseta actualizada 👕');
+    } catch (e) {
+      this.flash('No se pudo subir: ' + msg(e));
+    } finally {
+      this.busy.set(null);
+    }
+  }
+
   protected reset(): void {
     this.history.update((h) => [...h.slice(-29), this.lineup()]);
     this.lineup.set(newLineup());
-    writeLocal('draft', this.lineup());
+    this.availability.set({});
+    this.data.writeDraft(this.lineup());
     this.flash('Alineación nueva', true);
     scrollTo({ top: 0, behavior: 'smooth' });
-    this.link.set(null);
     this.selected.set(null);
     if (this.id()) this.router.navigateByUrl('/');
   }
@@ -196,9 +265,7 @@ export class EditorPage implements OnInit {
     const q = this.query.trim().toLowerCase();
     const list = this.data.players();
     if (!q) return list;
-    return list.filter(
-      (p) => p.name.toLowerCase().includes(q) || (p.nickname ?? '').toLowerCase().includes(q) || String(p.number) === q,
-    );
+    return list.filter((p) => p.name.toLowerCase().includes(q) || (p.nickname ?? '').toLowerCase().includes(q) || String(p.number) === q);
   }
 
   protected currentId(): string | null {
@@ -222,7 +289,6 @@ export class EditorPage implements OnInit {
       if (prev === playerId) return;
       removeFrom(l, playerId);
       target.slots[ref.slot] = playerId;
-      // si venía de otra posición, intercambia
       if (prev && from) {
         if (from.bench) l.teams[from.team].bench.push(prev);
         else l.teams[from.team].slots[from.slot] = prev;
@@ -248,6 +314,21 @@ export class EditorPage implements OnInit {
     this.mut((l) => (l.teams[ti].bench = l.teams[ti].bench.filter((x) => x !== id)));
   }
 
+  /** Sube un suplente a una posición vacía del equipo */
+  protected promote(ti: number, id: string): void {
+    const slots = this.lineup().teams[ti].slots;
+    const free = slots.findIndex((x, i) => !x && i > 0);
+    const slot = free >= 0 ? free : slots[0] ? -1 : 0;
+    if (slot < 0) {
+      this.flash('No hay posiciones libres: arrastra o cambia a alguien');
+      return;
+    }
+    this.mut((l) => {
+      l.teams[ti].bench = l.teams[ti].bench.filter((x) => x !== id);
+      l.teams[ti].slots[slot] = id;
+    });
+  }
+
   protected async quickAdd(): Promise<void> {
     const name = this.quickName.trim();
     if (!name) return;
@@ -268,7 +349,9 @@ export class EditorPage implements OnInit {
   }
 
   protected randomize(): void {
-    const players = this.data.players();
+    const av = this.availability();
+    // no sortea a quienes dijeron que no vienen
+    const players = this.data.players().filter((p) => av[p.id] !== 'no');
     if (!players.length) {
       this.flash('Primero agrega jugadores');
       return;
@@ -289,27 +372,90 @@ export class EditorPage implements OnInit {
     this.flash('Cancha vaciada', true);
   }
 
-  // ---------- guardar / exportar ----------
-  protected async save(): Promise<void> {
+  // ---------- disponibilidad ----------
+  protected async setAv(playerId: string, status: Availability): Promise<void> {
+    if (!this.lineup().id && !(await this.save(true))) return;
+    const id = this.lineup().id!;
+    const prev = this.availability()[playerId] ?? null;
+    const next = prev === status ? null : status;
+    this.availability.update((a) => {
+      const c = { ...a };
+      if (next) c[playerId] = next;
+      else delete c[playerId];
+      return c;
+    });
+    try {
+      // el jugador debe estar en la copia guardada para que el servidor lo acepte
+      if (!this.lineup().snap[playerId]) await this.save(true);
+      await this.data.setAvailability(id, playerId, next);
+    } catch (e) {
+      this.availability.update((a) => {
+        const c = { ...a };
+        if (prev) c[playerId] = prev;
+        else delete c[playerId];
+        return c;
+      });
+      this.flash(msg(e));
+    }
+  }
+
+  // ---------- tácticas ----------
+  protected applyTactic(t: Tactic, team = 0): void {
+    this.mut((l) => {
+      const tm = Math.min(team, l.teams.length - 1);
+      l.tactic = { name: t.name, notes: t.notes, shapes: t.shapes, team: tm };
+      l.showTactic = true;
+      if (t.format === l.format && FORMATIONS[l.format].includes(t.formation)) l.teams[tm].formation = t.formation;
+    });
+    this.tacticOpen.set(false);
+    this.flash(`Táctica "${t.name}" aplicada`, true);
+  }
+
+  private async applyTacticById(id: string): Promise<void> {
+    const t =
+      this.suggested().find((x) => x.id === id) ??
+      this.myTactics().find((x) => x.id === id) ??
+      (await this.data.listTactics().catch(() => [])).find((x) => x.id === id);
+    if (t) this.applyTactic(t);
+    this.router.navigate(['/'], { replaceUrl: true });
+  }
+
+  protected removeTactic(): void {
+    this.mut((l) => {
+      l.tactic = null;
+      l.showTactic = false;
+    });
+  }
+
+  protected setTacticTeam(team: number): void {
+    this.mut((l) => {
+      if (l.tactic) l.tactic.team = team;
+    });
+  }
+
+  // ---------- guardar / compartir ----------
+  protected async save(silent = false): Promise<boolean> {
     this.busy.set('Guardando…');
     try {
       const saved = await this.data.saveLineup(this.lineup());
       this.lineup.set(saved);
-      writeLocal('draft', saved);
-      this.link.set(location.origin + '/a/' + saved.id);
-      this.flash(this.data.online ? 'Guardada · se borra en 7 días' : 'Guardada en este dispositivo');
+      this.data.writeDraft(saved);
+      if (!silent) this.flash('Guardada en Mis partidos ✅');
+      return true;
     } catch (e) {
       this.flash(msg(e));
+      return false;
     } finally {
       this.busy.set(null);
     }
   }
 
   protected async exportImage(): Promise<void> {
+    this.shareOpen.set(false);
     this.selected.set(null);
     this.busy.set('Generando imagen…');
     try {
-      await new Promise((r) => setTimeout(r, 50));
+      await new Promise((r) => setTimeout(r, 60));
       const blob = await this.pitch().toBlob();
       const title = this.lineup().title || 'Alineación';
       const r = await shareOrDownload(blob, slug(title) + '.png', title);
@@ -321,20 +467,59 @@ export class EditorPage implements OnInit {
     }
   }
 
+  /** Activa el link (guardando si hace falta) y lo comparte para que confirmen */
   protected async shareLink(): Promise<void> {
-    const url = this.link();
-    if (!url) return;
-    const title = this.lineup().title || 'Alineación';
-    try {
-      if (navigator.share) {
-        await navigator.share({ title, text: `⚽ ${title}`, url });
+    this.shareOpen.set(false);
+    if (!(await this.save(true))) return;
+    const id = this.lineup().id!;
+    if (!this.lineup().shared) {
+      try {
+        await this.data.setShared(id, true);
+        this.lineup.update((l) => ({ ...l, shared: true }));
+        this.data.writeDraft(this.lineup());
+      } catch (e) {
+        this.flash(msg(e));
         return;
       }
-    } catch {
-      return;
     }
-    await navigator.clipboard?.writeText(url);
-    this.flash('Link copiado');
+    const title = this.lineup().title || 'Alineación';
+    await this.shareText(`⚽ ${title}\n¿Juegas? Confirma aquí 👇`, location.origin + '/a/' + id, 'Link copiado');
+  }
+
+  protected async shareAsText(): Promise<void> {
+    this.shareOpen.set(false);
+    const text = lineupText(this.lineup(), (id) => this.resolve(id), this.availability(), this.link());
+    await this.shareText(text, undefined, 'Texto copiado: pégalo en el chat');
+  }
+
+  protected async unshare(): Promise<void> {
+    const id = this.lineup().id;
+    if (!id) return;
+    try {
+      await this.data.setShared(id, false);
+      this.lineup.update((l) => ({ ...l, shared: false }));
+      this.data.writeDraft(this.lineup());
+      this.flash('Link desactivado: ya nadie más puede abrirlo');
+    } catch (e) {
+      this.flash(msg(e));
+    }
+  }
+
+  private async shareText(text: string, url: string | undefined, copied: string): Promise<void> {
+    try {
+      if (navigator.share) {
+        await navigator.share({ text, url });
+        return;
+      }
+    } catch (e) {
+      if ((e as DOMException).name === 'AbortError') return;
+    }
+    try {
+      await navigator.clipboard.writeText(url ? `${text}\n${url}` : text);
+      this.flash(copied);
+    } catch {
+      this.flash(url ? 'Copia este link: ' + url : 'No se pudo copiar el texto');
+    }
   }
 
   private flash(text: string, undo = false): void {

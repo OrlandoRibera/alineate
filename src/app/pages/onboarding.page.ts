@@ -5,7 +5,7 @@ import { DataService } from '../core/data.service';
 import { FORMATIONS, FORMATS, spots } from '../core/formations';
 import { fillRandom, makeTeam, newLineup } from '../core/lineup';
 import { KIT_PRESETS, Kit, Lineup } from '../core/models';
-import { errMsg, uid, writeLocal } from '../core/utils';
+import { errMsg, uid } from '../core/utils';
 import { JerseyComponent } from '../ui/jersey.component';
 
 const STEPS = ['Equipo', 'Jugadores', 'Alineación', 'Acomodar'];
@@ -289,13 +289,13 @@ export class OnboardingPage {
       l.teams.push(makeTeam('Equipo B', other, f, this.formation()));
     }
     if (random) fillRandom(l, this.data.players());
-    writeLocal('draft', l);
-    writeLocal('onboarded', true);
+    this.data.writeDraft(l);
+    this.data.writeFlag('onboarded');
     this.router.navigateByUrl('/');
   }
 
   protected exit(): void {
-    writeLocal('onboarded', true);
+    this.data.writeFlag('onboarded');
     this.router.navigateByUrl('/');
   }
 

@@ -8,6 +8,14 @@ let seq = 0;
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
+    @if (photo() && full()) {
+      <div class="photo-full">
+        <img [src]="photo()" alt="" crossorigin="anonymous" />
+        @if (number() !== null && number() !== undefined) {
+          <b [style.color]="kit().numberColor" [style.-webkit-text-stroke]="'1px ' + numStroke()">{{ number() }}</b>
+        }
+      </div>
+    } @else {
     <svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" [attr.aria-label]="'Camiseta ' + (number() ?? '')">
       <defs>
         <clipPath [attr.id]="clipId">
@@ -16,7 +24,9 @@ let seq = 0;
       </defs>
       <g [attr.clip-path]="'url(#' + clipId + ')'">
         <rect width="100" height="100" [attr.fill]="base()" />
-        @if (!gk()) {
+        @if (photo()) {
+          <image [attr.href]="photo()" x="0" y="0" width="100" height="100" preserveAspectRatio="xMidYMid slice" crossorigin="anonymous" />
+        } @else if (!gk()) {
           @switch (kit().pattern) {
             @case ('stripes') {
               @for (x of [22, 38, 54, 70]; track x) {
@@ -58,10 +68,15 @@ let seq = 0;
         </text>
       }
     </svg>
+    }
   `,
   styles: `
     :host { display: block; width: 100%; aspect-ratio: 1; }
     svg { width: 100%; height: 100%; display: block; overflow: visible; filter: drop-shadow(0 2px 2px rgba(0,0,0,.35)); }
+    .photo-full { position: relative; width: 100%; height: 100%; border-radius: 18%; overflow: hidden; background: #fff; box-shadow: 0 2px 4px rgba(0,0,0,.35); }
+    .photo-full img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .photo-full b { position: absolute; inset: 0; display: grid; place-items: center; font: 900 clamp(10px, 42cqw, 40px)/1 'Arial Black', Arial, sans-serif; }
+    :host { container-type: inline-size; }
   `,
 })
 export class JerseyComponent {
@@ -72,6 +87,9 @@ export class JerseyComponent {
   protected readonly String = String;
   protected readonly clipId = 'shirt-' + ++seq;
   protected readonly shirt = 'M30 8 L40 4 Q50 12 60 4 L70 8 L92 22 L84 40 L74 34 L74 94 L26 94 L26 34 L16 40 L8 22 Z';
+  /** Foto subida por el usuario (no aplica al arquero, que usa su color) */
+  protected readonly photo = computed(() => (!this.gk() && this.kit().image) || null);
+  protected readonly full = computed(() => this.kit().imageMode === 'full');
   protected readonly base = computed(() => (this.gk() ? this.kit().gk : this.kit().primary));
   protected readonly numColor = computed(() => (this.gk() ? contrast(this.kit().gk) : this.kit().numberColor));
   /** Borde del número: claro si el número es oscuro, para que se lea sobre rayas */
