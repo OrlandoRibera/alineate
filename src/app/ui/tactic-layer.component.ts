@@ -16,12 +16,14 @@ import { Shape } from '../core/models';
       viewBox="0 0 68 100"
       preserveAspectRatio="none"
       [class.editable]="editable()"
+      [class.erasing]="erasing()"
       (pointerdown)="down($event)"
       (pointermove)="move($event)"
       (pointerup)="up()"
       (pointercancel)="draft.set(null)"
     >
-      @for (s of rendered(); track $index) {
+      @for (s of rendered(); track $index; let i = $index) {
+        <g [class.hit]="erasing()" (click)="erase(i)">
         @switch (s.type) {
           @case ('zone') {
             <rect
@@ -49,8 +51,12 @@ import { Shape } from '../core/models';
               [attr.stroke-dasharray]="s.type === 'pass' ? '1.8 1.4' : null"
             />
             <polygon [attr.points]="s.head" [attr.fill]="s.color" />
+            @if (erasing()) {
+              <line [attr.x1]="s.ax" [attr.y1]="s.ay" [attr.x2]="s.bx" [attr.y2]="s.by" stroke="transparent" stroke-width="6" />
+            }
           }
         }
+        </g>
       }
     </svg>
   `,
@@ -58,12 +64,17 @@ import { Shape } from '../core/models';
     :host { position: absolute; inset: 0; pointer-events: none; z-index: 1; }
     svg { width: 100%; height: 100%; display: block; overflow: visible; filter: drop-shadow(0 1px 1px rgba(0,0,0,.45)); }
     svg.editable { pointer-events: auto; touch-action: none; cursor: crosshair; }
+    svg.erasing { cursor: pointer; }
+    g.hit { pointer-events: all; }
+    g.hit:hover { opacity: .6; }
   `,
 })
 export class TacticLayerComponent {
   readonly shapes = model<Shape[]>([]);
   readonly editable = input(false);
   readonly tool = input<Shape['type']>('run');
+  /** modo borrador: tocar un trazo lo elimina */
+  readonly erasing = input(false);
   readonly color = input('#ffd60a');
   readonly team = input(0);
   readonly teamCount = input(1);
@@ -122,8 +133,14 @@ export class TacticLayerComponent {
     return [Math.round(x * 10) / 10, Math.round(y * 10) / 10];
   }
 
+  protected erase(i: number): void {
+    if (!this.erasing()) return;
+    if (i < this.shapes().length) this.shapes.update((l) => l.filter((_, k) => k !== i));
+    navigator.vibrate?.(8);
+  }
+
   protected down(e: PointerEvent): void {
-    if (!this.editable()) return;
+    if (!this.editable() || this.erasing()) return;
     (e.target as Element).setPointerCapture?.(e.pointerId);
     const [x, y] = this.point(e);
     this.draft.set({ type: this.tool(), x1: x, y1: y, x2: x, y2: y, color: this.color() });

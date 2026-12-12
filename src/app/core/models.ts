@@ -23,6 +23,18 @@ export interface Shape {
   color?: string;
 }
 
+/** Ficha extra en la pizarra (rival o pelota), en coordenadas 0-100 */
+export interface Extra {
+  kind: 'rival' | 'ball';
+  x: number;
+  y: number;
+}
+
+export interface XY {
+  x: number;
+  y: number;
+}
+
 export interface Tactic {
   id: string;
   name: string;
@@ -30,6 +42,9 @@ export interface Tactic {
   formation: string;
   notes: string;
   shapes: Shape[];
+  /** posiciones libres de las fichas propias (null = las de la formación) */
+  positions?: XY[] | null;
+  extras?: Extra[];
   builtIn?: boolean;
   emoji?: string;
   summary?: string;
@@ -40,6 +55,8 @@ export interface TacticSnap {
   name: string;
   notes: string;
   shapes: Shape[];
+  positions?: XY[] | null;
+  extras?: Extra[];
   team: number; // a qué equipo se aplica
 }
 

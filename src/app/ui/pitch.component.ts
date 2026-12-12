@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, ElementRef, HostListener, computed,
 import { DatePipe } from '@angular/common';
 import { toPng } from 'html-to-image';
 import { DataService } from '../core/data.service';
-import { placed } from '../core/formations';
+import { mapSpot, placed } from '../core/formations';
 import { Availability, Lineup, PlayerSnap } from '../core/models';
 import { JerseyComponent } from './jersey.component';
 import { TacticLayerComponent } from './tactic-layer.component';
@@ -67,6 +67,9 @@ export interface SlotRef {
 
         @if (lineup().tactic && lineup().showTactic) {
           <app-tactic-layer [shapes]="lineup().tactic!.shapes" [team]="lineup().tactic!.team" [teamCount]="lineup().teams.length" />
+          @for (e of extras(); track $index) {
+            <span [class]="'extra ' + e.kind" [style.left.%]="e.x" [style.top.%]="e.y">{{ e.kind === 'ball' ? '⚽' : '' }}</span>
+          }
         }
 
         @for (team of tokens(); track $index; let ti = $index) {
@@ -231,12 +234,20 @@ export class PitchComponent {
   protected readonly tokens = computed(() => {
     const l = this.lineup();
     return l.teams.map((team, ti) =>
-      placed(team.formation, ti, l.teams.length).map((s, si) => ({
+      placed(team.formation, ti, l.teams.length, l.showTactic && l.tactic?.team === ti ? l.tactic.positions : null).map((s, si) => ({
         ...s,
         id: team.slots[si],
         p: team.slots[si] ? this.resolve(team.slots[si]!) : null,
       })),
     );
+  });
+
+  /** Rivales y pelota de la táctica, ubicados en la mitad del equipo correspondiente */
+  protected readonly extras = computed(() => {
+    const l = this.lineup();
+    const t = l.tactic;
+    if (!t || !l.showTactic) return [];
+    return (t.extras ?? []).map((e) => ({ kind: e.kind, ...mapSpot(e, t.team, l.teams.length) }));
   });
 
   protected readonly hasBench = computed(() => this.lineup().teams.some((t) => t.bench.length > 0));

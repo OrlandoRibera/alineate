@@ -26,7 +26,7 @@ import { TacticBoardComponent } from '../ui/tactic-board.component';
         <div class="grid">
           @for (t of mine(); track t.id) {
             <a class="card" [routerLink]="['/tacticas', t.id]">
-              <app-tactic-board [formation]="t.formation" [shapes]="t.shapes" [mini]="true" />
+              <app-tactic-board [formation]="t.formation" [shapes]="t.shapes" [positions]="t.positions ?? null" [extras]="t.extras ?? []" [mini]="true" />
               <strong>{{ t.name }}</strong>
               <small>F{{ t.format }} · {{ t.formation }}</small>
             </a>

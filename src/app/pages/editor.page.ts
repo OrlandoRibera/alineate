@@ -403,7 +403,7 @@ export class EditorPage implements OnInit {
   protected applyTactic(t: Tactic, team = 0): void {
     this.mut((l) => {
       const tm = Math.min(team, l.teams.length - 1);
-      l.tactic = { name: t.name, notes: t.notes, shapes: t.shapes, team: tm };
+      l.tactic = { name: t.name, notes: t.notes, shapes: t.shapes, positions: t.positions ?? null, extras: t.extras ?? [], team: tm };
       l.showTactic = true;
       if (t.format === l.format && FORMATIONS[l.format].includes(t.formation)) l.teams[tm].formation = t.formation;
     });

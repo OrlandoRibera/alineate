@@ -31,8 +31,14 @@ export function spots(formation: string): Spot[] {
 }
 
 /** Ajusta posiciones según cantidad de equipos: el equipo 0 abajo, el 1 arriba y espejado */
-export function placed(formation: string, team: number, teamCount: number): Spot[] {
-  const s = spots(formation);
-  if (teamCount === 1) return s;
-  return s.map((p) => (team === 0 ? { x: p.x, y: 48 + p.y / 2 } : { x: 100 - p.x, y: 52 - p.y / 2 }));
+export function placed(formation: string, team: number, teamCount: number, custom?: Spot[] | null): Spot[] {
+  const base = spots(formation);
+  const s = custom && custom.length === base.length ? custom : base;
+  return s.map((p) => mapSpot(p, team, teamCount));
+}
+
+/** Lleva una posición de "equipo que ataca hacia arriba en toda la cancha" a su mitad en modo A vs B */
+export function mapSpot(p: Spot, team: number, teamCount: number): Spot {
+  if (teamCount === 1) return p;
+  return team === 0 ? { x: p.x, y: 48 + p.y / 2 } : { x: 100 - p.x, y: 52 - p.y / 2 };
 }

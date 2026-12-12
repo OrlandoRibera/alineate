@@ -1,0 +1,128 @@
+@if (t(); as tac) {
+  <div class="page">
+    <div class="top">
+      <a routerLink="/tacticas" class="back" aria-label="Volver">‹</a>
+      @if (readonly()) {
+        <h1>{{ tac.emoji }} {{ tac.name }}</h1>
+      } @else {
+        <input class="name" maxlength="40" placeholder="Nombre de la táctica" [ngModel]="tac.name" (ngModelChange)="patch({ name: $event })" />
+      }
+    </div>
+
+    @if (!readonly()) {
+      <div class="chips">
+        @for (n of FORMATS; track n) {
+          <button type="button" class="chip sm" [class.on]="tac.format === n" (click)="setFormat(n)">F{{ n }}</button>
+        }
+      </div>
+      <div class="chips">
+        @for (f of FORMATIONS[tac.format]; track f) {
+          <button type="button" class="chip sm" [class.on]="tac.formation === f" (click)="setFormation(f)">{{ f }}</button>
+        }
+      </div>
+    } @else {
+      <p class="sub">{{ tac.summary }} · F{{ tac.format }} · {{ tac.formation }}</p>
+    }
+
+    <!-- vista previa: toca para abrir la pizarra en pantalla completa -->
+    <div class="preview">
+      <app-tactic-board [formation]="tac.formation" [shapes]="tac.shapes" [positions]="tac.positions ?? null" [extras]="tac.extras ?? []" />
+      <button type="button" class="open-full" (click)="enterFull()">
+        <span class="ico">⤢</span>
+        <span>{{ readonly() ? 'Ver en pantalla completa' : 'Abrir pizarra' }}</span>
+      </button>
+    </div>
+    @if (!readonly()) {
+      <p class="hint">En la pizarra mueves las fichas, agregas rivales y la pelota, y dibujas flechas.</p>
+    }
+
+    @if (!readonly()) {
+      <label class="notes-lbl">
+        <span>Instrucciones para el equipo</span>
+        <textarea rows="5" maxlength="1200" placeholder="Ej: • Presionar al arquero cuando saca&#10;• El 7 baja a defender" [ngModel]="tac.notes" (ngModelChange)="patch({ notes: $event })"></textarea>
+      </label>
+    } @else {
+      <p class="notes">{{ tac.notes }}</p>
+    }
+
+    <div class="actions">
+      @if (readonly()) {
+        <button type="button" class="ghost" (click)="duplicate()">✏️ Copiar y editar</button>
+      } @else {
+        @if (exists()) {
+          <button type="button" class="ghost danger" (click)="remove()">Eliminar</button>
+        }
+        <button type="button" class="ghost" (click)="save()">💾 Guardar</button>
+      }
+      <button type="button" class="primary" (click)="useIt()">Usar en mi alineación</button>
+    </div>
+  </div>
+
+  <!-- ===== Pizarra en pantalla completa ===== -->
+  @if (full()) {
+    <div class="fs" role="dialog" aria-label="Pizarra táctica">
+      <header class="fs-top">
+        <button type="button" class="fs-close" (click)="leaveFull()" aria-label="Cerrar pizarra">✕</button>
+        <strong>{{ tac.name || 'Mi táctica' }}</strong>
+        <span class="fs-meta">F{{ tac.format }} · {{ tac.formation }}</span>
+        @if (!readonly()) {
+          <button type="button" class="fs-save" (click)="save()">Guardar</button>
+        }
+      </header>
+
+      <div class="fs-stage">
+        <app-tactic-board
+          class="fs-board"
+          [formation]="tac.formation"
+          [shapes]="tac.shapes"
+          (shapesChange)="setShapes($event)"
+          [positions]="tac.positions ?? null"
+          (positionsChange)="setPositions($event)"
+          [extras]="tac.extras ?? []"
+          (extrasChange)="setExtras($event)"
+          [editable]="!readonly()"
+          [tool]="tool()"
+          [strokeColor]="color()"
+        />
+      </div>
+
+      @if (!readonly()) {
+        <footer class="fs-tools">
+          <p class="fs-hint">{{ hint() }}</p>
+          <div class="tool-row">
+            @for (x of TOOLS; track x.id) {
+              <button type="button" class="tool" [class.on]="tool() === x.id" (click)="tool.set(x.id)">
+                <span class="ti">{{ x.icon }}</span>
+                <span>{{ x.label }}</span>
+              </button>
+            }
+          </div>
+          <div class="tool-row second">
+            @if (tool() === 'run' || tool() === 'pass' || tool() === 'zone') {
+              @for (c of COLORS; track c) {
+                <button type="button" class="dot" [style.background]="c" [class.on]="color() === c" (click)="color.set(c)" aria-label="Color del trazo"></button>
+              }
+            } @else {
+              <button type="button" class="mini-btn" (click)="addExtra('rival')">+ Rival</button>
+              <button type="button" class="mini-btn" (click)="addExtra('ball')">+ ⚽</button>
+              <button type="button" class="mini-btn" (click)="resetPositions()" [disabled]="!tac.positions">Reubicar</button>
+            }
+            <span class="grow"></span>
+            <button type="button" class="icon-btn" (click)="undo()" [disabled]="!canUndo()" aria-label="Deshacer">↶</button>
+            <button type="button" class="icon-btn" (click)="clearAll()" aria-label="Borrar todo">🧹</button>
+          </div>
+        </footer>
+      } @else {
+        <footer class="fs-tools ro">
+          <button type="button" class="ghost" (click)="duplicate(); tool.set('move')">✏️ Copiar y editar</button>
+          <button type="button" class="primary" (click)="useIt()">Usar en mi alineación</button>
+        </footer>
+      }
+    </div>
+  }
+} @else {
+  <p class="sub center">Cargando…</p>
+}
+@if (toast()) {
+  <div class="toast">{{ toast() }}</div>
+}

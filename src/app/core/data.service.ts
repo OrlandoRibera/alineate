@@ -239,7 +239,7 @@ export class DataService {
     if (this.sb) {
       const { data, error } = await this.sb
         .from('tactics')
-        .select('id,name,format,formation,notes,shapes')
+        .select('id,name,format,formation,notes,shapes,positions,extras')
         .order('updated_at', { ascending: false });
       if (error) throw error;
       return (data ?? []) as Tactic[];
@@ -248,7 +248,16 @@ export class DataService {
   }
 
   async saveTactic(t: Tactic): Promise<Tactic> {
-    const row = { id: t.id, name: t.name.trim() || 'Mi táctica', format: t.format, formation: t.formation, notes: t.notes, shapes: t.shapes };
+    const row: Tactic = {
+      id: t.id,
+      name: t.name.trim() || 'Mi táctica',
+      format: t.format,
+      formation: t.formation,
+      notes: t.notes,
+      shapes: t.shapes,
+      positions: t.positions ?? null,
+      extras: t.extras ?? [],
+    };
     if (this.sb) {
       const { error } = await this.sb.from('tactics').upsert(row);
       if (error) throw error;
