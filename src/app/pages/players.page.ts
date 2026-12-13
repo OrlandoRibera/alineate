@@ -1,4 +1,5 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { DataService } from '../core/data.service';
 import { POSITIONS, Player } from '../core/models';
@@ -7,11 +8,11 @@ import { errMsg, resizePhoto, uid } from '../core/utils';
 @Component({
   selector: 'app-players',
   standalone: true,
-  imports: [FormsModule],
+  imports: [FormsModule, RouterLink],
   template: `
     <div class="page">
       <h1>Jugadores <small>{{ data.players().length }}</small></h1>
-      <p class="sub">Los perfiles se guardan siempre. Solo las alineaciones se borran a la semana.</p>
+      <p class="sub">{{ hint() }}</p>
       @if (data.players().length > 8) {
         <input class="search" type="search" placeholder="🔍 Buscar" enterkeyhint="search" [(ngModel)]="query" />
       }
@@ -94,6 +95,35 @@ import { errMsg, resizePhoto, uid } from '../core/utils';
       </form>
     }
 
+    @if (nextOpen()) {
+      <div class="sheet-backdrop" (click)="closeNext()"></div>
+      <div class="sheet next" role="dialog" aria-label="Qué sigue">
+        <div class="hero">
+          <span class="emo">🙌</span>
+          <strong>¡Ya tienes {{ data.players().length }} jugadores!</strong>
+          <small>Con eso ya arman un F{{ maxFormat() }}. ¿Qué hacemos ahora?</small>
+        </div>
+        <div class="opts">
+          <a class="opt main" routerLink="/" (click)="closeNext()">
+            <span class="ico">⚽</span>
+            <span><b>Armar la alineación</b><small>Sortea o elige quién juega dónde</small></span>
+            <span class="go">›</span>
+          </a>
+          <a class="opt" routerLink="/" [queryParams]="{ paso: 'confirmar' }" (click)="closeNext()">
+            <span class="ico">🙋</span>
+            <span><b>Ver quién viene</b><small>Manda un link y cada uno confirma</small></span>
+            <span class="go">›</span>
+          </a>
+          <a class="opt" routerLink="/tacticas" (click)="closeNext()">
+            <span class="ico">🧠</span>
+            <span><b>Planificar tácticas</b><small>Jugadas animadas para compartir como GIF</small></span>
+            <span class="go">›</span>
+          </a>
+        </div>
+        <button type="button" class="link-btn" (click)="closeNext()">Seguir agregando jugadores</button>
+      </div>
+    }
+
     @if (busy()) {
       <div class="busy"><span class="spin"></span>{{ busy() }}</div>
     }
@@ -129,6 +159,17 @@ import { errMsg, resizePhoto, uid } from '../core/utils';
     label { display: grid; gap: 4px; span { font-size: 12px; color: var(--muted); } }
     .pos { margin-top: 12px; }
     .btns { display: flex; gap: 8px; margin-top: 16px; button { flex: 1; padding: 13px; } }
+    .next { display: grid; gap: 14px; }
+    .hero { display: grid; justify-items: center; text-align: center; gap: 4px; padding-top: 6px;
+      .emo { font-size: 44px; animation: pop .5s cubic-bezier(.2, 1.6, .4, 1) both; }
+      strong { font-size: 20px; } small { color: var(--muted); font-size: 14px; } }
+    @keyframes pop { from { transform: scale(.3); opacity: 0; } }
+    .opts { display: grid; gap: 8px; }
+    .opt { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); color: var(--text); text-decoration: none;
+      .ico { font-size: 24px; } > span:nth-child(2) { flex: 1; display: grid; gap: 2px; }
+      b { font-size: 15px; } small { color: var(--muted); font-size: 12.5px; } .go { font-size: 24px; color: var(--muted); }
+      &.main { background: linear-gradient(135deg, rgba(198,241,53,.18), rgba(198,241,53,.04)); border-color: rgba(198,241,53,.45); .go { color: var(--accent); } } }
+    .link-btn { background: none; border: 0; color: var(--muted); font: inherit; font-size: 14px; text-decoration: underline; text-underline-offset: 3px; padding: 8px; cursor: pointer; }
   `,
 })
 export class PlayersPage {
@@ -142,6 +183,26 @@ export class PlayersPage {
   private photo: Blob | null = null;
   protected query = '';
   protected readonly legacy = signal(0);
+  protected readonly nextOpen = signal(false);
+  private readonly router = inject(Router);
+
+  /** El formato más grande que ya pueden jugar con este plantel */
+  protected readonly maxFormat = computed(() => {
+    const n = this.data.players().length;
+    return [11, 9, 8, 7, 6, 5].find((f) => n >= f) ?? 5;
+  });
+
+  protected readonly hint = computed(() => {
+    const n = this.data.players().length;
+    if (!n) return 'Suma a tus amigos una vez y úsalos en todos los partidos.';
+    if (n < 5) return `Te faltan ${5 - n} para un F5. Los perfiles quedan guardados en tu cuenta.`;
+    return `Alcanza para un F${this.maxFormat()}. Toca a alguien para editarlo.`;
+  });
+
+  protected closeNext(): void {
+    this.nextOpen.set(false);
+    this.data.writeFlag('next-after-players');
+  }
 
   constructor() {
     this.data.legacyCount().then((n) => this.legacy.set(n));
@@ -210,8 +271,13 @@ export class PlayersPage {
     const dup = this.data.players().find((p) => p.number === e.number && p.id !== e.id);
     this.busy.set('Guardando…');
     try {
+      const wasNew = this.isNew();
       await this.data.savePlayer(e, this.photo);
       this.close();
+      // al completar un plantel mínimo, mostrar qué más se puede hacer (una sola vez)
+      if (wasNew && this.data.players().length >= 5 && !this.data.readFlag('next-after-players')) {
+        setTimeout(() => this.nextOpen.set(true), 450);
+      }
       this.flash(dup ? `Ojo: ${dup.name} también usa el ${e.number}` : 'Jugador guardado');
     } catch (err) {
       this.flash(errMsg(err));

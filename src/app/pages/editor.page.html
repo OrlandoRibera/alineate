@@ -10,12 +10,33 @@
   </div>
 </section>
 
-@if (data.loaded() && !data.players().length) {
-  <a class="onboard" routerLink="/jugadores">
-    <span class="em">👋</span>
-    <span><strong>Primero agrega a tus amigos</strong><small>Nombre, número y foto. Quedan guardados en tu cuenta.</small></span>
-    <span class="go">›</span>
-  </a>
+<!-- Plan del partido: qué falta y el siguiente paso -->
+@if (nextStep(); as n) {
+  <section class="plan" [class.all-done]="n.done" aria-label="Siguiente paso">
+    <div class="plan-bar" role="list">
+      @for (st of steps(); track st.id) {
+        <span role="listitem" class="pb" [class.ok]="st.done" [class.cur]="st.id === n.id || (n.id === 'pitch-small' && st.id === 'pitch')" [attr.aria-label]="st.label + (st.done ? ' listo' : '')">
+          <i>{{ st.done ? '✓' : '' }}</i>{{ st.label }}
+        </span>
+      }
+    </div>
+    <div class="plan-card">
+      @if (!n.noSkip) {
+        <button type="button" class="pc-x" (click)="skip(n.id)" [attr.aria-label]="n.done ? 'Cerrar' : 'Ahora no'" title="Ahora no">×</button>
+      }
+      <span class="pc-ico" aria-hidden="true">{{ n.icon }}</span>
+      <div class="pc-txt">
+        <strong>{{ n.title }}</strong>
+        <small>{{ n.text }}</small>
+        <div class="pc-btns">
+          <button type="button" class="primary" (click)="runStep(n.id)">{{ n.cta }}</button>
+          @if (n.alt) {
+            <button type="button" class="ghost" (click)="runStep(n.id, true)">{{ n.alt }}</button>
+          }
+        </div>
+      </div>
+    </div>
+  </section>
 }
 
 <section class="board">
@@ -53,8 +74,25 @@
   <p class="hint">Toca una posición para elegir · Mantén y arrastra para intercambiar</p>
 </section>
 
+<!-- Datos del partido -->
+<section class="panel" #info>
+  <h3>Partido</h3>
+  <input #titleInput class="title-input" placeholder="Nombre (ej: Pichanga del jueves)" maxlength="60" enterkeyhint="done"
+         [ngModel]="lineup().title" (ngModelChange)="setField('title', $event)" />
+  <div class="row2">
+    <label>
+      <span>📅 Fecha y hora</span>
+      <input #dateInput type="datetime-local" [ngModel]="lineup().date" (ngModelChange)="setField('date', $event)" />
+    </label>
+    <label>
+      <span>📍 Cancha</span>
+      <input placeholder="Lugar" maxlength="40" enterkeyhint="done" [ngModel]="lineup().place" (ngModelChange)="setField('place', $event)" />
+    </label>
+  </div>
+</section>
+
 <!-- ¿Quién viene? -->
-<section class="panel avail">
+<section class="panel avail" #avail>
   <div class="panel-head">
     <h3>¿Quién viene?</h3>
     @if (avCount().total) {
@@ -72,7 +110,7 @@
       @if (lineup().teams.length === 2) {
         <p class="team-lbl">{{ r.name }}</p>
       }
-      <ul class="av-list">
+      <ul class="av-list" [class.clamped]="!avOpen() && avCount().total > 5">
         @for (id of r.bench; track id) {
           @if (resolve(id); as p) {
             <li class="bench" [attr.data-st]="availability()[id] || null">
@@ -103,6 +141,9 @@
           }
         }
       </ul>
+    }
+    @if (avCount().total > 5) {
+      <button type="button" class="link-btn more" (click)="avOpen.set(!avOpen())">{{ avOpen() ? 'Ver menos' : 'Ver los ' + avCount().total + ' jugadores' }}</button>
     }
     <button type="button" class="ghost wide" (click)="shareLink()">🔗 Pedir confirmación por link</button>
     <p class="muted small">Tus amigos abren el link, tocan su nombre y responden. Lo ves aquí al instante.</p>
@@ -142,23 +183,6 @@
     <p class="muted">Elige una sugerida o una que hayas dibujado. Se muestra con flechas en la cancha y en la imagen.</p>
     <button type="button" class="ghost wide" (click)="tacticOpen.set(true)">📋 Elegir táctica</button>
   }
-</section>
-
-<!-- Datos del partido -->
-<section class="panel" #info>
-  <h3>Partido</h3>
-  <input #titleInput class="title-input" placeholder="Nombre (ej: Pichanga del jueves)" maxlength="60" enterkeyhint="done"
-         [ngModel]="lineup().title" (ngModelChange)="setField('title', $event)" />
-  <div class="row2">
-    <label>
-      <span>📅 Fecha y hora</span>
-      <input type="datetime-local" [ngModel]="lineup().date" (ngModelChange)="setField('date', $event)" />
-    </label>
-    <label>
-      <span>📍 Cancha</span>
-      <input placeholder="Lugar" maxlength="40" enterkeyhint="done" [ngModel]="lineup().place" (ngModelChange)="setField('place', $event)" />
-    </label>
-  </div>
 </section>
 
 <!-- Equipos -->

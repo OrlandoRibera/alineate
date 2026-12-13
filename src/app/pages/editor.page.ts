@@ -2,6 +2,7 @@ import { Component, ElementRef, HostListener, OnInit, computed, inject, input, s
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { DataService } from '../core/data.service';
+import { PushService } from '../core/push.service';
 import { FORMATIONS, FORMATS } from '../core/formations';
 import { fillRandom, makeTeam, newLineup } from '../core/lineup';
 import { Availability, ExportTheme, KIT_PRESETS, Kit, Lineup, Look, PATTERNS, POSITIONS, Player, PlayerSnap, Tactic, Team } from '../core/models';
@@ -11,6 +12,9 @@ import { errMsg as msg, resizeKit, shareOrDownload, slug, uid } from '../core/ut
 import { JerseyComponent } from '../ui/jersey.component';
 import { PitchComponent, SlotRef } from '../ui/pitch.component';
 import { TacticBoardComponent } from '../ui/tactic-board.component';
+
+interface PlanStep { id: string; label: string; done: boolean; missing?: number }
+interface NextCard { id: string; icon: string; title: string; text: string; cta: string; alt?: string; noSkip?: boolean; done?: boolean; ctaAlt?: boolean }
 
 type Where = { team: number; slot: number; bench: boolean } | null;
 
@@ -27,6 +31,7 @@ export class EditorPage implements OnInit {
   readonly id = input<string>();
   /** ?tactic=<id> desde la pantalla de tácticas */
   readonly tactic = input<string>();
+  readonly paso = input<string>();
 
   protected readonly FORMATS = FORMATS;
   protected readonly FORMATIONS = FORMATIONS;
@@ -88,6 +93,140 @@ export class EditorPage implements OnInit {
   protected readonly tipSeen = signal(this.data.readFlag('tip-drag'));
   protected readonly showTip = computed(() => !this.tipSeen() && this.placedCount() >= 2);
 
+  // ---------- plan del partido: progreso + siguiente paso sugerido ----------
+  protected readonly push = inject(PushService);
+  private readonly skipped = signal<Set<string>>(new Set(JSON.parse(sessionStorage.getItem('alineate:skip') ?? '[]')));
+  protected readonly avOpen = signal(false);
+
+  protected readonly steps = computed<PlanStep[]>(() => {
+    const l = this.lineup();
+    const full = l.teams.every((t) => t.slots.every(Boolean));
+    const missing = l.teams.reduce((n, t) => n + t.slots.filter((x) => !x).length, 0);
+    const players = this.data.players().length;
+    const list: PlanStep[] = [
+      { id: 'players', label: 'Plantel', done: players >= Math.min(5, l.format) },
+      { id: 'pitch', label: 'Cancha', done: full, missing },
+      { id: 'info', label: 'Fecha', done: !!(l.date && l.place) },
+      { id: 'confirm', label: 'Confirmar', done: !!l.shared },
+      { id: 'tactic', label: 'Táctica', done: !!l.tactic },
+    ];
+    return list;
+  });
+  protected readonly doneCount = computed(() => this.steps().filter((s) => s.done || this.skipped().has(s.id)).length);
+
+  /** El primer paso pendiente (o el aviso de notificaciones / afiche cuando ya está todo) */
+  protected readonly nextStep = computed<NextCard | null>(() => {
+    if (!this.data.loaded()) return null;
+    const sk = this.skipped();
+    const st = this.steps().find((s) => !s.done && !sk.has(s.id));
+    const players = this.data.players().length;
+    const f = this.lineup().format;
+    if (st) {
+      switch (st.id) {
+        case 'players':
+          return players
+            ? { id: st.id, icon: '👥', title: `Te faltan ${Math.max(1, Math.min(5, f) - players)} para armar el equipo`, text: 'Suma al resto de tus amigos: quedan guardados para todos los partidos.', cta: 'Agregar jugadores' }
+            : { id: st.id, icon: '👋', title: 'Primero, tu plantel', text: 'Agrega a tus amigos con número y foto. Se guardan para siempre.', cta: 'Agregar jugadores', noSkip: true };
+        case 'pitch': {
+          const used = this.lineup().teams.reduce((n, t) => n + t.slots.filter(Boolean).length + t.bench.length, 0);
+          const free = players - used;
+          if (st.missing! > free) {
+            const fit = [11, 9, 8, 7, 6, 5].find((x) => players >= x * this.lineup().teams.length);
+            if (fit && fit < f) {
+              return { id: 'pitch-small', icon: '🧩', title: `Son ${players}: no alcanzan para un F${f}`, text: `Pasa a F${fit} o suma ${f * this.lineup().teams.length - players} jugadores más.`, cta: `Cambiar a F${fit}`, alt: 'Agregar jugadores' };
+            }
+            return { id: 'pitch-small', icon: '🧩', title: `Te faltan ${st.missing! - free} jugadores`, text: 'Agrégalos en Jugadores y vuelve: quedan guardados para siempre.', cta: 'Agregar jugadores', ctaAlt: true };
+          }
+        }
+          return { id: st.id, icon: '🎲', title: st.missing === 1 ? 'Falta 1 en la cancha' : `Faltan ${st.missing} en la cancha`, text: 'Toca cada + para elegir, o sortea y después acomodas arrastrando.', cta: 'Sortear equipo' };
+        case 'info':
+          return { id: st.id, icon: '📅', title: '¿Cuándo y dónde juegan?', text: 'Con fecha y cancha, la imagen sale como afiche de partido y el link avisa a todos.', cta: 'Poner fecha y cancha' };
+        case 'confirm':
+          return { id: st.id, icon: '🙋', title: '¿Quién viene?', text: 'Manda un link al grupo: cada uno toca su nombre y confirma. Tú lo ves acá al instante.', cta: 'Pedir confirmación' };
+        case 'tactic':
+          return { id: st.id, icon: '🧠', title: '¿Cómo van a jugar?', text: 'Elige una táctica lista o dibuja una jugada paso a paso y compártela como GIF.', cta: 'Elegir táctica', alt: 'Dibujar jugada' };
+      }
+    }
+    if (this.lineup().shared && this.push.state() === 'off' && !sk.has('push')) {
+      return { id: 'push', icon: '🔔', title: 'Entérate cuando confirmen', text: 'Te llega un aviso al celular cada vez que alguien responde el link.', cta: 'Activar avisos' };
+    }
+    if (!sk.has('poster')) {
+      return { id: 'poster', icon: '🔥', title: '¡Partido listo!', text: 'Comparte el afiche en el grupo con los colores de tu equipo.', cta: 'Crear afiche', done: true };
+    }
+    return null;
+  });
+
+  protected async runStep(id: string, alt = false): Promise<void> {
+    switch (id) {
+      case 'players':
+        this.router.navigateByUrl('/jugadores');
+        break;
+      case 'pitch':
+        if (!this.data.players().length) this.router.navigateByUrl('/jugadores');
+        else this.randomize();
+        break;
+      case 'pitch-small': {
+        const players = this.data.players().length;
+        const fit = [11, 9, 8, 7, 6, 5].find((x) => players >= x * this.lineup().teams.length);
+        if (alt || !fit || fit >= this.lineup().format || this.nextStep()?.ctaAlt) this.router.navigateByUrl('/jugadores');
+        else {
+          this.setFormat(fit);
+          if (!this.lineup().teams.every((t) => t.slots.every(Boolean))) this.randomize();
+        }
+        break;
+      }
+      case 'info':
+        this.focusDate();
+        break;
+      case 'confirm':
+        await this.shareLink();
+        break;
+      case 'tactic':
+        if (alt) this.router.navigate(['/tacticas', 'nueva'], { queryParams: { format: this.lineup().format } });
+        else this.tacticOpen.set(true);
+        break;
+      case 'push':
+        await this.push.enable().catch(() => null);
+        if (this.push.state() === 'on') this.flash('Listo, te avisamos cuando confirmen 🔔');
+        else if (this.push.state() === 'ios-install') this.flash('En iPhone: Compartir → "Agregar a inicio" y abre la app desde ahí');
+        else this.skip('push');
+        break;
+      case 'poster':
+        if (!this.lineup().look?.theme || ['dark', 'light'].includes(this.lineup().look!.theme)) this.setLook({ theme: 'matchday' });
+        this.openImage();
+        break;
+    }
+  }
+
+  protected skip(id: string): void {
+    const next = new Set(this.skipped()).add(id);
+    this.skipped.set(next);
+    sessionStorage.setItem('alineate:skip', JSON.stringify([...next]));
+  }
+
+  private clearSkips(): void {
+    this.skipped.set(new Set());
+    sessionStorage.removeItem('alineate:skip');
+  }
+
+  private readonly avail = viewChild<ElementRef<HTMLElement>>('avail');
+  private readonly dateInput = viewChild<ElementRef<HTMLInputElement>>('dateInput');
+  protected focusDate(): void {
+    this.info().nativeElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const l = this.lineup();
+    setTimeout(() => {
+      const el = l.date ? null : this.dateInput()?.nativeElement;
+      if (el) {
+        el.focus();
+        try {
+          el.showPicker?.();
+        } catch {
+          /* algunos navegadores no permiten abrirlo sin gesto */
+        }
+      }
+    }, 350);
+  }
+
   protected dismissTip(): void {
     this.tipSeen.set(true);
     this.data.writeFlag('tip-drag');
@@ -117,6 +256,10 @@ export class EditorPage implements OnInit {
     await this.loadAvailability();
     const t = this.tactic();
     if (t) await this.applyTacticById(t);
+    if (this.paso() === 'confirmar') {
+      if (!this.placedCount() && this.data.players().length) this.randomize();
+      setTimeout(() => this.avail()?.nativeElement.scrollIntoView({ behavior: 'smooth', block: 'start' }), 300);
+    }
   }
 
   private async loadAvailability(): Promise<void> {
@@ -254,6 +397,7 @@ export class EditorPage implements OnInit {
     this.history.update((h) => [...h.slice(-29), this.lineup()]);
     this.lineup.set(newLineup());
     this.availability.set({});
+    this.clearSkips();
     this.data.writeDraft(this.lineup());
     this.flash('Alineación nueva', true);
     scrollTo({ top: 0, behavior: 'smooth' });

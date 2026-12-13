@@ -3,7 +3,7 @@
   padding-bottom: calc(var(--actionbar) + 12px);
 }
 
-.quickbar, .board, .panel, .onboard, .links { max-width: 520px; margin-left: auto; margin-right: auto; }
+.quickbar, .board, .panel, .onboard, .links, .plan { max-width: 520px; margin-left: auto; margin-right: auto; }
 
 /* fila de chips desplazable horizontalmente */
 .scroller {
@@ -363,3 +363,42 @@ input[type='datetime-local'] { font-size: 14px; padding-inline: 8px; }
   span { font-weight: 700; font-size: 14px; }
   input { flex: 1; }
 }
+
+/* ===== plan del partido ===== */
+.plan {
+  margin-top: 2px; margin-bottom: 10px; padding: 0 12px;
+  animation: plan-in .35s ease both;
+}
+@keyframes plan-in { from { opacity: 0; transform: translateY(6px); } }
+.plan-bar {
+  display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin-bottom: 7px;
+  .pb {
+    position: relative; display: grid; justify-items: center; gap: 4px;
+    font-size: 10.5px; font-weight: 700; color: var(--muted); text-align: center;
+    &::before { content: ''; width: 100%; height: 4px; border-radius: 4px; background: rgba(255, 255, 255, .1); }
+    i { display: none; }
+    &.ok { color: var(--text); &::before { background: var(--accent); } }
+    &.cur { color: var(--accent); &::before { background: linear-gradient(90deg, var(--accent) 0 40%, rgba(198, 241, 53, .25) 40%); } }
+  }
+}
+.plan-card {
+  position: relative; display: flex; gap: 10px; padding: 11px 12px; border-radius: 16px;
+  background: linear-gradient(135deg, rgba(198, 241, 53, .14), rgba(198, 241, 53, .03) 60%), var(--card);
+  border: 1px solid rgba(198, 241, 53, .35);
+  .pc-ico { font-size: 24px; line-height: 1; flex: none; padding-top: 1px; }
+  .pc-txt { flex: 1; min-width: 0; display: grid; gap: 2px; padding-right: 22px; }
+  strong { font-size: 15px; }
+  small { color: var(--muted); font-size: 12.5px; line-height: 1.35; }
+  .pc-btns { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 7px; button { min-height: 40px; padding: 8px 14px; font-size: 14px; } }
+  .pc-x {
+    position: absolute; top: 4px; right: 4px; width: 36px; height: 36px; border: 0; border-radius: 50%;
+    background: none; color: var(--muted); font-size: 22px; line-height: 1; cursor: pointer;
+  }
+}
+.plan.all-done .plan-card { background: linear-gradient(135deg, rgba(198, 241, 53, .25), rgba(198, 241, 53, .05) 70%), var(--card); }
+.link-btn {
+  background: none; border: 0; color: var(--muted); font: inherit; font-size: 13px; font-weight: 600;
+  text-decoration: underline; text-underline-offset: 3px; cursor: pointer; padding: 8px 6px; min-height: 0 !important;
+}
+.av-list.clamped li:nth-child(n + 6) { display: none; }
+.link-btn.more { display: block; margin: 0 auto 8px; color: var(--accent); }
