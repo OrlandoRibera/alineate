@@ -4,7 +4,7 @@ import { Router, RouterLink } from '@angular/router';
 import { DataService } from '../core/data.service';
 import { FORMATIONS, FORMATS } from '../core/formations';
 import { fillRandom, makeTeam, newLineup } from '../core/lineup';
-import { Availability, KIT_PRESETS, Kit, Lineup, Look, PATTERNS, POSITIONS, Player, PlayerSnap, Tactic, Team } from '../core/models';
+import { Availability, ExportTheme, KIT_PRESETS, Kit, Lineup, Look, PATTERNS, POSITIONS, Player, PlayerSnap, Tactic, Team } from '../core/models';
 import { lineupText } from '../core/share';
 import { suggestedTactics } from '../core/tactics';
 import { errMsg as msg, resizeKit, shareOrDownload, slug, uid } from '../core/utils';
@@ -458,6 +458,15 @@ export class EditorPage implements OnInit {
       this.busy.set(null);
     }
   }
+
+  protected readonly STYLES: { id: ExportTheme; label: string; icon: string }[] = [
+    { id: 'matchday', label: 'Matchday', icon: 'VS' },
+    { id: 'neon', label: 'Neón', icon: '✦' },
+    { id: 'retro', label: 'Retro', icon: '★' },
+    { id: 'dark', label: 'Clásico', icon: '⚽' },
+    { id: 'light', label: 'Claro', icon: '☀' },
+  ];
+  protected readonly isPoster = computed(() => ['matchday', 'neon', 'retro'].includes(this.look().theme));
 
   protected readonly look = computed<Look>(() => ({ format: 'post', theme: 'dark', logo: null, ...this.lineup().look }));
 

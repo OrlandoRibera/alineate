@@ -277,7 +277,7 @@
     <div class="share-list">
       <button type="button" class="share-opt" (click)="openImage()">
         <span class="ico">🖼️</span>
-        <span><strong>Imagen</strong><small>Post o historia, tema claro u oscuro y el logo de tu equipo</small></span>
+        <span><strong>Imagen</strong><small>Afiche de partido, neón, retro o clásico, con los colores de tu equipo</small></span>
       </button>
       <button type="button" class="share-opt" (click)="shareLink()">
         <span class="ico">🔗</span>
@@ -309,10 +309,20 @@
         <button type="button" [class.on]="look().format === 'post'" (click)="setLook({ format: 'post' })">▢ Post</button>
         <button type="button" [class.on]="look().format === 'story'" (click)="setLook({ format: 'story' })">▯ Historia</button>
       </div>
-      <div class="seg small">
-        <button type="button" [class.on]="look().theme === 'dark'" (click)="setLook({ theme: 'dark' })">🌙 Oscuro</button>
-        <button type="button" [class.on]="look().theme === 'light'" (click)="setLook({ theme: 'light' })">☀️ Claro</button>
+      <div class="styles" role="radiogroup" aria-label="Estilo de la imagen">
+        @for (st of STYLES; track st.id) {
+          <button type="button" role="radio" class="style-card" [attr.aria-checked]="look().theme === st.id" [class.on]="look().theme === st.id" (click)="setLook({ theme: st.id })">
+            <span class="sw" [attr.data-st]="st.id" [style.--c1]="lineup().teams[0].kit.primary" [style.--c2]="lineup().teams[0].kit.secondary">{{ st.icon }}</span>
+            <span>{{ st.label }}</span>
+          </button>
+        }
       </div>
+      @if (isPoster() && lineup().teams.length === 1) {
+        <label class="rival">
+          <span>Rival</span>
+          <input type="text" maxlength="28" placeholder="Ej: Los del jueves" [ngModel]="look().rival ?? ''" (ngModelChange)="setLook({ rival: $event })" />
+        </label>
+      }
       <div class="logo-row">
         <label class="ghost file-btn">
           🛡️ {{ look().logo ? 'Cambiar logo' : 'Subir logo del equipo' }}

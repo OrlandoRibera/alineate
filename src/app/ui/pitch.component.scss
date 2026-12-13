@@ -271,3 +271,138 @@
   .sub { background: rgba(0, 0, 0, .07); }
   .foot { color: rgba(0, 0, 0, .38); }
 }
+
+/* ===== afiches: matchday · neón · retro ===== */
+$grain: url("/grain.png");
+
+.card.poster {
+  position: relative;
+  overflow: hidden;
+  padding: 18px 14px 12px;
+  border-radius: 20px;
+  > * { position: relative; z-index: 1; }
+  .ph { padding: 0 4px 14px; }
+  .ph-top {
+    display: flex; align-items: center; gap: 8px;
+    .logo { width: 30px; height: 30px; }
+    .kicker {
+      flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      font-size: 11.5px; font-weight: 800; letter-spacing: .22em; text-transform: uppercase;
+    }
+    .fmt { font-weight: 900; font-size: 11px; padding: 4px 8px; border-radius: 999px; }
+  }
+  .big {
+    margin: 10px 0 0;
+    font-family: 'Anton', Impact, 'Arial Narrow', sans-serif;
+    font-weight: 400;
+    text-transform: uppercase;
+    font-size: 46px;
+    line-height: .92;
+    letter-spacing: .005em;
+    overflow-wrap: anywhere;
+    span { display: block; }
+    em { display: block; font-style: normal; font-size: .4em; line-height: 1.35; letter-spacing: .12em; }
+  }
+  .when {
+    display: flex; align-items: center; gap: 12px; margin-top: 14px;
+    .cal {
+      flex: none; width: 54px; border-radius: 12px; overflow: hidden; text-align: center;
+      b { display: block; font: 400 30px/1.15 'Anton', Impact, sans-serif; padding-top: 4px; }
+      span { display: block; font-size: 10px; font-weight: 900; letter-spacing: .16em; text-transform: uppercase; padding: 3px 0; }
+    }
+    .wtxt { display: grid; gap: 3px; min-width: 0; }
+    strong { font-size: 15px; font-weight: 800; text-transform: capitalize; }
+    span { font-size: 13px; opacity: .85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  }
+  .stats { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 4px 0; }
+  .stat { font-size: 11.5px; font-weight: 800; padding: 4px 10px; border-radius: 999px; letter-spacing: .02em; }
+  .foot { text-align: center; letter-spacing: .24em; font-size: 10px; }
+  .team-bar small { color: inherit; opacity: .7; }
+}
+.card.poster.story {
+  padding: 8% 6% 4%;
+  justify-content: flex-start;
+  .big { font-size: 40px; }
+  .ph { padding-bottom: 12px; }
+  .when { margin-top: 10px; }
+  .pitch { width: 72%; }
+  .team-bar, .bench, .stats { width: 100%; }
+  .stats { justify-content: center; }
+  .foot { margin-top: auto; }
+}
+
+/* --- Matchday: colores del club, franja diagonal y grano --- */
+.card.t-matchday {
+  color: #fff;
+  background:
+    $grain,
+    linear-gradient(115deg, transparent 0 58%, color-mix(in srgb, var(--acc) 22%, transparent) 58% 66%, transparent 66% 70%, color-mix(in srgb, var(--acc) 12%, transparent) 70% 73%, transparent 73%),
+    radial-gradient(120% 70% at 85% 0%, color-mix(in srgb, var(--c1) 55%, transparent), transparent 60%),
+    linear-gradient(180deg, var(--deep), color-mix(in srgb, var(--deep) 55%, #000));
+  .kicker { color: var(--acc); }
+  .fmt { background: var(--acc); color: #0b0b0b; }
+  .big em { color: var(--acc); }
+  .cal { background: #fff; color: #111; span { background: var(--acc); color: #0b0b0b; } }
+  .pitch { box-shadow: 0 14px 30px rgba(0, 0, 0, .45); }
+  .stat { background: rgba(255, 255, 255, .12); &.ok { background: var(--acc); color: #0b0b0b; } }
+  .head p, .bench-row .lbl, .tactic-note { color: rgba(255, 255, 255, .7); }
+  .foot { color: rgba(255, 255, 255, .45); }
+}
+
+/* --- Neón: noche, cancha oscura y líneas que brillan --- */
+.card.t-neon {
+  color: #f5f7ff;
+  background:
+    $grain,
+    radial-gradient(90% 50% at 50% 0%, color-mix(in srgb, var(--neon) 30%, transparent), transparent 70%),
+    radial-gradient(80% 40% at 50% 100%, color-mix(in srgb, var(--neon) 16%, transparent), transparent 70%),
+    #05060f;
+  .kicker { color: var(--neon); text-shadow: 0 0 10px var(--neon); }
+  .fmt { background: transparent; color: var(--neon); border: 1.5px solid var(--neon); box-shadow: 0 0 10px color-mix(in srgb, var(--neon) 60%, transparent); }
+  .big { text-shadow: 0 0 18px color-mix(in srgb, var(--neon) 70%, transparent); em { color: var(--neon); } }
+  .cal { border: 1.5px solid var(--neon); box-shadow: 0 0 14px color-mix(in srgb, var(--neon) 50%, transparent); span { background: var(--neon); color: #05060f; } }
+  .pitch {
+    background: repeating-linear-gradient(180deg, #0b1324 0 10%, #0a1020 10% 20%);
+    border: 1.5px solid color-mix(in srgb, var(--neon) 70%, transparent);
+    box-shadow: 0 0 24px color-mix(in srgb, var(--neon) 35%, transparent), inset 0 0 40px rgba(0, 0, 0, .6);
+    .lines { filter: drop-shadow(0 0 1.5px var(--neon)); g:first-child { stroke: var(--neon); } g:last-child { fill: var(--neon); } }
+  }
+  .name { background: rgba(5, 6, 15, .85); border: 1px solid color-mix(in srgb, var(--neon) 50%, transparent); }
+  .team-bar .dot { box-shadow: 0 0 8px currentColor; }
+  .stat { border: 1px solid rgba(255, 255, 255, .2); &.ok { border-color: var(--neon); color: var(--neon); } }
+  .sub { background: rgba(255, 255, 255, .07); }
+  .bench-row .lbl, .tactic-note { color: color-mix(in srgb, var(--neon) 80%, #fff); }
+  .foot { color: color-mix(in srgb, var(--neon) 60%, transparent); }
+}
+
+/* --- Retro: papel, tinta y marco de figurita --- */
+.card.t-retro {
+  color: #2b2118;
+  background: $grain, radial-gradient(120% 80% at 50% 30%, #f6ecd6, #e6d6b4);
+  box-shadow: inset 0 0 0 6px #efe4cb, inset 0 0 0 8px #2b2118, 0 10px 30px rgba(0, 0, 0, .25);
+  padding: 22px 18px 14px;
+  .kicker { color: #8a3b1f; }
+  .fmt { background: #2b2118; color: #f3e7cc; }
+  .big {
+    font-family: 'Archivo Black', 'Arial Black', sans-serif;
+    font-size: 36px; line-height: 1;
+    color: #2b2118;
+    text-shadow: 3px 3px 0 color-mix(in srgb, var(--c1) 75%, #8a3b1f);
+    em { color: #8a3b1f; text-shadow: none; font-family: system-ui, sans-serif; font-weight: 900; }
+  }
+  .cal { background: #2b2118; color: #f3e7cc; span { background: #8a3b1f; color: #f3e7cc; } }
+  .pitch {
+    background: repeating-linear-gradient(180deg, #6d8a4a 0 10%, #658142 10% 20%);
+    border: 3px solid #2b2118;
+    border-radius: 6px;
+    filter: saturate(.85) sepia(.15);
+    .lines g:first-child { stroke: rgba(250, 240, 215, .75); }
+  }
+  .name { background: #2b2118; color: #f3e7cc; border-radius: 2px; }
+  .team-bar .dot { border-color: #2b2118; }
+  .stat { background: rgba(43, 33, 24, .1); &.ok { background: #2b2118; color: #f3e7cc; } }
+  .sub { background: rgba(43, 33, 24, .1); }
+  .bench-row .lbl, .tactic-note { color: #8a3b1f; }
+  .foot { color: rgba(43, 33, 24, .55); }
+}
+.card.t-retro.story .big { font-size: 32px; }

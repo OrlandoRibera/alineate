@@ -93,13 +93,15 @@ export interface MyProfile {
 }
 
 export type ExportFormat = 'post' | 'story';
-export type ExportTheme = 'dark' | 'light';
+export type ExportTheme = 'dark' | 'light' | 'matchday' | 'neon' | 'retro';
 
 /** Estilo de la imagen que se comparte */
 export interface Look {
   format: ExportFormat;
   theme: ExportTheme;
   logo?: string | null;
+  /** rival para el afiche cuando la alineación tiene un solo equipo */
+  rival?: string | null;
 }
 
 /** Copia mínima del jugador guardada en la alineación, para que el link siga funcionando si el perfil cambia */

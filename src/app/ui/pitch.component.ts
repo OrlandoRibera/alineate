@@ -18,7 +18,58 @@ export interface SlotRef {
   imports: [JerseyComponent, DatePipe, TacticLayerComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="card" #card [class.vs]="lineup().teams.length === 2" [class.story]="look().format === 'story'" [class.light]="look().theme === 'light'">
+    <div
+      class="card"
+      #card
+      [class]="'card t-' + look().theme"
+      [class.vs]="lineup().teams.length === 2"
+      [class.story]="look().format === 'story'"
+      [class.light]="look().theme === 'light'"
+      [class.poster]="poster()"
+      [style.--c1]="pal().c1"
+      [style.--c2]="pal().c2"
+      [style.--acc]="pal().acc"
+      [style.--deep]="pal().deep"
+      [style.--neon]="pal().neon"
+    >
+      @if (poster()) {
+        <header class="ph">
+          <div class="ph-top">
+            @if (look().logo) {
+              <img class="logo" [src]="look().logo" alt="" crossorigin="anonymous" />
+            }
+            <span class="kicker">{{ kicker() }}</span>
+            <span class="fmt">F{{ lineup().format }}</span>
+          </div>
+          @if (matchup(); as m) {
+            <h2 class="big">
+              <span>{{ m[0] }}</span>
+              <em>vs</em>
+              <span>{{ m[1] }}</span>
+            </h2>
+          } @else {
+            <h2 class="big"><span>{{ lineup().teams[0].name || lineup().title || 'Partido con amigos' }}</span></h2>
+          }
+          @if (lineup().date || lineup().place) {
+            <div class="when">
+              @if (lineup().date) {
+                <div class="cal">
+                  <b>{{ lineup().date | date: 'd' : undefined : 'es' }}</b>
+                  <span>{{ lineup().date | date: 'MMM' : undefined : 'es' }}</span>
+                </div>
+              }
+              <div class="wtxt">
+                @if (lineup().date) {
+                  <strong>{{ lineup().date | date: 'EEEE · HH:mm' : undefined : 'es' }}</strong>
+                }
+                @if (lineup().place) {
+                  <span>📍 {{ lineup().place }}</span>
+                }
+              </div>
+            </div>
+          }
+        </header>
+      } @else {
       <header class="head" [class.tappable]="editable()" (click)="editable() && editInfo.emit()">
         @if (look().logo) {
           <img class="logo" [src]="look().logo" alt="" crossorigin="anonymous" />
@@ -41,6 +92,7 @@ export interface SlotRef {
         </div>
         <div class="fmt">F{{ lineup().format }}</div>
       </header>
+      }
 
       @if (lineup().teams.length === 2) {
         <div class="team-bar top">
@@ -150,7 +202,16 @@ export interface SlotRef {
       @if (lineup().tactic && lineup().showTactic) {
         <div class="tactic-note">📋 <b>{{ lineup().tactic!.name }}</b></div>
       }
-      <footer class="foot">{{ look().format === 'story' ? 'alineate.vercel.app' : 'alineate' }}</footer>
+      @if (poster()) {
+        <div class="stats">
+          @if (confirmed() > 0) {
+            <span class="stat ok">✓ {{ confirmed() }} confirmados</span>
+          }
+          <span class="stat">{{ lineup().teams[0].formation }}</span>
+          <span class="stat">{{ lineup().format }} vs {{ lineup().format }}</span>
+        </div>
+      }
+      <footer class="foot">{{ poster() || look().format === 'story' ? 'alineate.vercel.app' : 'alineate' }}</footer>
     </div>
   `,
   styleUrl: './pitch.component.scss',
@@ -257,6 +318,47 @@ export class PitchComponent {
     return (t.extras ?? []).map((e) => ({ kind: e.kind, ...mapSpot(e, t.team, l.teams.length) }));
   });
 
+  /** Plantillas tipo afiche: cabecera grande con el partido, fecha y colores del equipo */
+  protected readonly poster = computed(() => ['matchday', 'neon', 'retro'].includes(this.look().theme));
+
+  protected readonly matchup = computed<[string, string] | null>(() => {
+    const l = this.lineup();
+    const a = l.teams[0].name?.trim() || 'Mi equipo';
+    if (l.teams.length === 2) return [a, l.teams[1].name?.trim() || 'Rival'];
+    const r = this.look().rival?.trim();
+    return r ? [a, r] : null;
+  });
+
+  protected readonly kicker = computed(() => {
+    const t = this.lineup().title?.trim();
+    // si el título ya es el nombre grande, arriba va el genérico
+    if (t && (this.matchup() || (this.lineup().teams[0].name?.trim() && t !== this.lineup().teams[0].name?.trim()))) return t;
+    return 'Día de partido';
+  });
+
+  protected readonly confirmed = computed(() => {
+    const av = this.availability();
+    const ids = this.lineup().teams.flatMap((t) => [...t.slots, ...t.bench]).filter(Boolean) as string[];
+    return ids.filter((id) => av[id] === 'si').length;
+  });
+
+  /** Paleta del afiche a partir de la camiseta del primer equipo */
+  protected readonly pal = computed(() => {
+    const k = this.lineup().teams[0].kit;
+    const c1 = k.primary || '#16a34a';
+    const c2 = k.secondary || '#ffffff';
+    // acento: el color de la camiseta que más resalte sobre fondo oscuro
+    const cand = [c1, c2].filter((c) => lum(c) > 0.18 && sat(c) > 0.25).sort((a, b) => sat(b) - sat(a));
+    const acc = cand[0] ?? (lum(c2) > 0.5 ? c2 : '#c6f135');
+    // fondo: el color principal oscurecido, siempre lo bastante oscuro para texto blanco
+    const base = sat(c1) > 0.15 ? c1 : sat(c2) > 0.15 ? c2 : '#14532d';
+    const deep = mix(base, '#000000', Math.min(0.85, Math.max(0.45, 1 - 0.12 / Math.max(0.02, lum(base)))));
+    // neón: el color más saturado de la camiseta, aclarado para que brille
+    const vivid = [c1, c2].sort((a, b) => sat(b) - sat(a))[0];
+    const neon = sat(vivid) > 0.3 ? mix(vivid, '#ffffff', lum(vivid) < 0.2 ? 0.28 : 0.08) : '#c6f135';
+    return { c1, c2, acc, deep, neon };
+  });
+
   protected readonly hasBench = computed(() => this.lineup().teams.some((t) => t.bench.length > 0));
 
   resolve(id: string): PlayerSnap | null {
@@ -270,8 +372,35 @@ export class PitchComponent {
     await toPng(el, { pixelRatio: 1, cacheBust: false }).catch(() => null);
     // siempre 1080 px de ancho, sin importar el tamaño de la pantalla
     const ratio = Math.min(4, 1080 / Math.max(1, el.offsetWidth));
-    const bg = this.look().theme === 'light' ? '#eef2ea' : '#0c1f14';
+    const th = this.look().theme;
+    const bg = th === 'light' ? '#eef2ea' : th === 'retro' ? '#efe4cb' : th === 'neon' ? '#05060f' : th === 'matchday' ? this.pal().deep : '#0c1f14';
     const url = await toPng(el, { pixelRatio: ratio, cacheBust: false, backgroundColor: bg });
     return (await fetch(url)).blob();
   }
+}
+
+// ---- utilidades de color ----
+function rgb(hex: string): [number, number, number] {
+  let h = hex.replace('#', '');
+  if (h.length === 3) h = h.split('').map((c) => c + c).join('');
+  const n = parseInt(h.slice(0, 6), 16) || 0;
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+function lum(hex: string): number {
+  const [r, g, b] = rgb(hex).map((v) => {
+    const c = v / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+function sat(hex: string): number {
+  const [r, g, b] = rgb(hex).map((v) => v / 255);
+  const mx = Math.max(r, g, b);
+  const mn = Math.min(r, g, b);
+  return mx === 0 ? 0 : (mx - mn) / mx;
+}
+function mix(a: string, b: string, t: number): string {
+  const x = rgb(a);
+  const y = rgb(b);
+  return '#' + x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, '0')).join('');
 }
