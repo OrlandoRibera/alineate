@@ -35,6 +35,13 @@ export interface XY {
   y: number;
 }
 
+/** Paso de una jugada animada: dónde está cada ficha y qué flechas se muestran */
+export interface Frame {
+  positions: XY[] | null;
+  extras: Extra[];
+  shapes: Shape[];
+}
+
 export interface Tactic {
   id: string;
   name: string;
@@ -45,6 +52,8 @@ export interface Tactic {
   /** posiciones libres de las fichas propias (null = las de la formación) */
   positions?: XY[] | null;
   extras?: Extra[];
+  /** pasos siguientes de la jugada (el paso 1 son positions/extras/shapes) */
+  frames?: Frame[];
   builtIn?: boolean;
   emoji?: string;
   summary?: string;

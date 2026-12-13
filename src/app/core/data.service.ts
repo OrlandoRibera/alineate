@@ -299,7 +299,7 @@ export class DataService {
     if (this.sb) {
       const { data, error } = await this.sb
         .from('tactics')
-        .select('id,name,format,formation,notes,shapes,positions,extras')
+        .select('id,name,format,formation,notes,shapes,positions,extras,frames')
         .order('updated_at', { ascending: false });
       if (error) throw error;
       return (data ?? []) as Tactic[];
@@ -317,6 +317,7 @@ export class DataService {
       shapes: t.shapes,
       positions: t.positions ?? null,
       extras: t.extras ?? [],
+      frames: t.frames ?? [],
     };
     if (this.sb) {
       const { error } = await this.sb.from('tactics').upsert(row);

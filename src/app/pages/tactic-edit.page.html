@@ -26,14 +26,23 @@
 
     <!-- vista previa: toca para abrir la pizarra en pantalla completa -->
     <div class="preview">
-      <app-tactic-board [formation]="tac.formation" [shapes]="tac.shapes" [positions]="tac.positions ?? null" [extras]="tac.extras ?? []" />
-      <button type="button" class="open-full" (click)="enterFull()">
-        <span class="ico">⤢</span>
-        <span>{{ readonly() ? 'Ver en pantalla completa' : 'Abrir pizarra' }}</span>
-      </button>
+      <app-tactic-board [formation]="tac.formation" [shapes]="view().shapes" [positions]="view().positions" [extras]="view().extras" />
+      @if (!playing()) {
+        <button type="button" class="open-full" (click)="enterFull()">
+          <span class="ico">⤢</span>
+          <span>{{ readonly() ? 'Ver en pantalla completa' : 'Abrir pizarra' }}</span>
+        </button>
+      }
     </div>
-    @if (!readonly()) {
-      <p class="hint">En la pizarra mueves las fichas, agregas rivales y la pelota, y dibujas flechas.</p>
+
+    @if (isAnimated()) {
+      <div class="anim-bar">
+        <span class="steps-lbl">🎬 Jugada de {{ frames().length }} pasos</span>
+        <button type="button" class="ghost" (click)="play()">{{ playing() ? '■ Parar' : '▶ Ver jugada' }}</button>
+        <button type="button" class="primary" (click)="exportGif()" [disabled]="!!busy()">🎞️ GIF</button>
+      </div>
+    } @else if (!readonly()) {
+      <p class="hint">En la pizarra mueves fichas, agregas rivales y pelota, dibujas flechas y con <b>+ Paso</b> armas una jugada animada para compartir como GIF.</p>
     }
 
     @if (!readonly()) {
@@ -74,13 +83,14 @@
         <app-tactic-board
           class="fs-board"
           [formation]="tac.formation"
-          [shapes]="tac.shapes"
+          [shapes]="view().shapes"
           (shapesChange)="setShapes($event)"
-          [positions]="tac.positions ?? null"
+          [positions]="view().positions"
           (positionsChange)="setPositions($event)"
-          [extras]="tac.extras ?? []"
+          [extras]="view().extras"
           (extrasChange)="setExtras($event)"
-          [editable]="!readonly()"
+          [ghosts]="ghosts()"
+          [editable]="!readonly() && !playing()"
           [tool]="tool()"
           [strokeColor]="color()"
         />
@@ -88,10 +98,23 @@
 
       @if (!readonly()) {
         <footer class="fs-tools">
+          <!-- pasos de la jugada -->
+          <div class="steps">
+            @for (f of frames(); track $index; let i = $index) {
+              <button type="button" class="step" [class.on]="step() === i && !playing()" [class.live]="playing() && anim()?.step === i" (click)="goStep(i)">{{ i + 1 }}</button>
+            }
+            <button type="button" class="step add" (click)="addStep()" [disabled]="playing()">+ Paso</button>
+            @if (isAnimated()) {
+              <button type="button" class="step del" (click)="removeStep()" [disabled]="playing()" aria-label="Quitar este paso">🗑</button>
+              <span class="grow"></span>
+              <button type="button" class="step play" (click)="play()">{{ playing() ? '■' : '▶' }}</button>
+              <button type="button" class="step gif" (click)="exportGif()" [disabled]="!!busy()">GIF</button>
+            }
+          </div>
           <p class="fs-hint">{{ hint() }}</p>
           <div class="tool-row">
             @for (x of TOOLS; track x.id) {
-              <button type="button" class="tool" [class.on]="tool() === x.id" (click)="tool.set(x.id)">
+              <button type="button" class="tool" [class.on]="tool() === x.id" (click)="tool.set(x.id)" [disabled]="playing()">
                 <span class="ti">{{ x.icon }}</span>
                 <span>{{ x.label }}</span>
               </button>
@@ -105,11 +128,11 @@
             } @else {
               <button type="button" class="mini-btn" (click)="addExtra('rival')">+ Rival</button>
               <button type="button" class="mini-btn" (click)="addExtra('ball')">+ ⚽</button>
-              <button type="button" class="mini-btn" (click)="resetPositions()" [disabled]="!tac.positions">Reubicar</button>
+              <button type="button" class="mini-btn" (click)="resetPositions()">Reubicar</button>
             }
             <span class="grow"></span>
             <button type="button" class="icon-btn" (click)="undo()" [disabled]="!canUndo()" aria-label="Deshacer">↶</button>
-            <button type="button" class="icon-btn" (click)="clearAll()" aria-label="Borrar todo">🧹</button>
+            <button type="button" class="icon-btn" (click)="clearAll()" aria-label="Borrar flechas y extras de este paso">🧹</button>
           </div>
         </footer>
       } @else {
@@ -122,6 +145,9 @@
   }
 } @else {
   <p class="sub center">Cargando…</p>
+}
+@if (busy()) {
+  <div class="busy"><span class="spin"></span>{{ busy() }}</div>
 }
 @if (toast()) {
   <div class="toast">{{ toast() }}</div>

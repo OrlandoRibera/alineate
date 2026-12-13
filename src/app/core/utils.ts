@@ -68,7 +68,7 @@ export function blobToDataUrl(blob: Blob): Promise<string> {
 
 /** Comparte la imagen (WhatsApp, Telegram…) con la hoja nativa del celular, o la descarga si no se puede */
 export async function shareOrDownload(blob: Blob, filename: string, title: string): Promise<'shared' | 'downloaded' | 'cancel'> {
-  const file = new File([blob], filename, { type: 'image/png' });
+  const file = new File([blob], filename, { type: blob.type || 'image/png' });
   const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
   if (nav.canShare?.({ files: [file] })) {
     try {

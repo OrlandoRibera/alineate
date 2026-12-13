@@ -36,6 +36,9 @@ export type BoardTool = 'move' | Shape['type'] | 'erase';
         [color]="strokeColor()"
       />
 
+      @for (g of ghosts() ?? []; track $index) {
+        <div class="ghost-tok" [style.left.%]="g.x" [style.top.%]="g.y"></div>
+      }
       @for (p of own(); track $index; let i = $index) {
         <div
           class="tok own"
@@ -88,6 +91,7 @@ export type BoardTool = 'move' | Shape['type'] | 'erase';
     }
     .mini .tok { border-width: 1px; width: 7.5%; }
     .tok.rival { background: #111827; border-color: #ef4444; }
+    .ghost-tok { position: absolute; z-index: 1; width: 8.5%; aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; border: 2px dashed rgba(255,255,255,.55); background: rgba(255,255,255,.12); pointer-events: none; }
     .tok.ball { width: 6%; background: #fff; border-color: #111; font-size: clamp(8px, 2.4vmin, 14px); }
     .moving .tok { pointer-events: auto; cursor: grab; }
     .moving .tok:active { cursor: grabbing; transform: translate(-50%, -50%) scale(1.18); box-shadow: 0 6px 12px rgba(0,0,0,.5); }
@@ -106,6 +110,8 @@ export class TacticBoardComponent {
   readonly strokeColor = input('#ffd60a');
   readonly color = input('#ffffff');
   readonly textColor = input('#0c1f14');
+  /** dónde estaban las fichas en el paso anterior (guía al armar una jugada) */
+  readonly ghosts = input<XY[] | null>(null);
 
   private readonly board = viewChild.required<ElementRef<HTMLElement>>('board');
   private dragging: { kind: 'own' | 'extra'; i: number } | null = null;
