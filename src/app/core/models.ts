@@ -67,7 +67,30 @@ export interface Player {
   number: number;
   position: Position;
   photo: string | null;
+  /** cuenta del amigo que se vinculó a este jugador ("Este soy yo") */
+  user_id?: string | null;
   created_at?: string;
+}
+
+/** Perfil de jugador vinculado a mi cuenta (puede estar en el plantel de otro organizador) */
+export interface MyProfile {
+  id: string;
+  name: string;
+  nickname: string | null;
+  number: number;
+  position: Position;
+  photo: string | null;
+  owner_name: string;
+}
+
+export type ExportFormat = 'post' | 'story';
+export type ExportTheme = 'dark' | 'light';
+
+/** Estilo de la imagen que se comparte */
+export interface Look {
+  format: ExportFormat;
+  theme: ExportTheme;
+  logo?: string | null;
 }
 
 /** Copia mínima del jugador guardada en la alineación, para que el link siga funcionando si el perfil cambia */
@@ -97,6 +120,7 @@ export interface Lineup {
   snap: Record<string, PlayerSnap>;
   tactic?: TacticSnap | null;
   showTactic?: boolean;
+  look?: Look;
   shared?: boolean;
   owner_name?: string | null;
   created_at?: string;

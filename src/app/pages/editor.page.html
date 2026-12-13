@@ -25,6 +25,7 @@
       [editable]="true"
       [selected]="selected()"
       [availability]="availability()"
+      [look]="EDIT_LOOK"
       (pick)="selected.set($event)"
       (swap)="swapSlots($event.a, $event.b)"
       (editInfo)="focusInfo()"
@@ -274,9 +275,9 @@
       <button type="button" class="x" (click)="shareOpen.set(false)" aria-label="Cerrar">×</button>
     </div>
     <div class="share-list">
-      <button type="button" class="share-opt" (click)="exportImage()">
+      <button type="button" class="share-opt" (click)="openImage()">
         <span class="ico">🖼️</span>
-        <span><strong>Imagen</strong><small>La cancha como foto para el chat o para guardar</small></span>
+        <span><strong>Imagen</strong><small>Post o historia, tema claro u oscuro y el logo de tu equipo</small></span>
       </button>
       <button type="button" class="share-opt" (click)="shareLink()">
         <span class="ico">🔗</span>
@@ -286,6 +287,42 @@
         <span class="ico">💬</span>
         <span><strong>Texto para WhatsApp</strong><small>Lista de titulares y suplentes con quién confirmó</small></span>
       </button>
+    </div>
+  </div>
+}
+
+<!-- Imagen: plantilla y vista previa -->
+@if (imageOpen()) {
+  <div class="sheet-backdrop" (click)="imageOpen.set(false)"></div>
+  <div class="sheet image-sheet" role="dialog" aria-label="Imagen para compartir">
+    <div class="sheet-head">
+      <strong>Imagen para compartir</strong>
+      <button type="button" class="x" (click)="imageOpen.set(false)" aria-label="Cerrar">×</button>
+    </div>
+    <div class="exp-preview" #expBox [style.height.px]="previewH()">
+      <div class="exp-scale" [style.transform]="'scale(' + previewK() + ')'">
+        <app-pitch #exportPitch [lineup]="lineup()" [availability]="availability()" [look]="look()" />
+      </div>
+    </div>
+    <div class="exp-controls">
+      <div class="seg small">
+        <button type="button" [class.on]="look().format === 'post'" (click)="setLook({ format: 'post' })">▢ Post</button>
+        <button type="button" [class.on]="look().format === 'story'" (click)="setLook({ format: 'story' })">▯ Historia</button>
+      </div>
+      <div class="seg small">
+        <button type="button" [class.on]="look().theme === 'dark'" (click)="setLook({ theme: 'dark' })">🌙 Oscuro</button>
+        <button type="button" [class.on]="look().theme === 'light'" (click)="setLook({ theme: 'light' })">☀️ Claro</button>
+      </div>
+      <div class="logo-row">
+        <label class="ghost file-btn">
+          🛡️ {{ look().logo ? 'Cambiar logo' : 'Subir logo del equipo' }}
+          <input type="file" accept="image/*" hidden (change)="pickLogo($event)" />
+        </label>
+        @if (look().logo) {
+          <button type="button" class="ghost" (click)="setLook({ logo: null })">Quitar</button>
+        }
+      </div>
+      <button type="button" class="primary big" (click)="exportImage()">📤 Compartir imagen</button>
     </div>
   </div>
 }

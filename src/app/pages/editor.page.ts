@@ -1,10 +1,10 @@
-import { Component, ElementRef, OnInit, computed, inject, input, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, HostListener, OnInit, computed, inject, input, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { DataService } from '../core/data.service';
 import { FORMATIONS, FORMATS } from '../core/formations';
 import { fillRandom, makeTeam, newLineup } from '../core/lineup';
-import { Availability, KIT_PRESETS, Kit, Lineup, PATTERNS, POSITIONS, Player, PlayerSnap, Tactic, Team } from '../core/models';
+import { Availability, KIT_PRESETS, Kit, Lineup, Look, PATTERNS, POSITIONS, Player, PlayerSnap, Tactic, Team } from '../core/models';
 import { lineupText } from '../core/share';
 import { suggestedTactics } from '../core/tactics';
 import { errMsg as msg, resizeKit, shareOrDownload, slug, uid } from '../core/utils';
@@ -45,6 +45,7 @@ export class EditorPage implements OnInit {
   protected readonly busy = signal<string | null>(null);
   protected readonly toast = signal<{ text: string; undo: boolean } | null>(null);
   protected readonly shareOpen = signal(false);
+  protected readonly imageOpen = signal(false);
   protected readonly tacticOpen = signal(false);
   protected readonly myTactics = signal<Tactic[]>([]);
   private readonly history = signal<Lineup[]>([]);
@@ -54,6 +55,14 @@ export class EditorPage implements OnInit {
   protected quickNumber: number | null = null;
 
   private readonly pitch = viewChild.required(PitchComponent);
+  private readonly exportPitch = viewChild<PitchComponent>('exportPitch');
+  private readonly expBox = viewChild<ElementRef<HTMLElement>>('expBox');
+  /** la cancha del editor siempre se ve normal; la plantilla solo afecta la imagen */
+  protected readonly EDIT_LOOK: Look = { format: 'post', theme: 'dark', logo: null };
+  /** la imagen se arma a 400 px de ancho y la vista previa es esa misma imagen reducida */
+  protected readonly EXPORT_W = 400;
+  protected readonly previewK = signal(0.6);
+  protected readonly previewH = signal(400);
   private readonly info = viewChild.required<ElementRef<HTMLElement>>('info');
   private readonly titleInput = viewChild.required<ElementRef<HTMLInputElement>>('titleInput');
 
@@ -450,13 +459,54 @@ export class EditorPage implements OnInit {
     }
   }
 
+  protected readonly look = computed<Look>(() => ({ format: 'post', theme: 'dark', logo: null, ...this.lineup().look }));
+
+  protected setLook(patch: Partial<Look>): void {
+    this.mut((l) => (l.look = { format: 'post', theme: 'dark', logo: null, ...l.look, ...patch }));
+  }
+
+  protected openImage(): void {
+    this.shareOpen.set(false);
+    this.selected.set(null);
+    this.imageOpen.set(true);
+    setTimeout(() => this.fitPreview(), 30);
+  }
+
+  @HostListener('window:resize')
+  protected fitPreview(): void {
+    const box = this.expBox()?.nativeElement;
+    if (!box) return;
+    const ar = 1.8; // alto/ancho aproximado de la imagen
+    const maxH = window.innerHeight * 0.5;
+    const k = Math.min(1, box.clientWidth / this.EXPORT_W, maxH / (this.EXPORT_W * ar));
+    this.previewK.set(k);
+    this.previewH.set(Math.round(this.EXPORT_W * ar * k) + 6);
+  }
+
+  protected async pickLogo(ev: Event): Promise<void> {
+    const el = ev.target as HTMLInputElement;
+    const file = el.files?.[0];
+    el.value = '';
+    if (!file) return;
+    this.busy.set('Subiendo logo…');
+    try {
+      const url = await this.data.uploadLogo(await resizeKit(file, 256));
+      this.setLook({ logo: url });
+    } catch (e) {
+      this.flash('No se pudo subir el logo: ' + msg(e));
+    } finally {
+      this.busy.set(null);
+    }
+  }
+
   protected async exportImage(): Promise<void> {
     this.shareOpen.set(false);
     this.selected.set(null);
     this.busy.set('Generando imagen…');
     try {
       await new Promise((r) => setTimeout(r, 60));
-      const blob = await this.pitch().toBlob();
+      const blob = await (this.exportPitch() ?? this.pitch()).toBlob();
+      this.imageOpen.set(false);
       const title = this.lineup().title || 'Alineación';
       const r = await shareOrDownload(blob, slug(title) + '.png', title);
       if (r === 'downloaded') this.flash('Imagen descargada');

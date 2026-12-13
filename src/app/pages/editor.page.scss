@@ -321,3 +321,22 @@ input[type='datetime-local'] { font-size: 14px; padding-inline: 8px; }
 .tactic-list .sep { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 6px 2px 0; }
 .create { margin-top: 6px; }
 .plist .no { color: #f87171 !important; }
+
+/* ---- imagen ---- */
+.image-sheet { max-height: 92dvh; }
+.exp-preview {
+  flex: none;
+  display: flex;
+  justify-content: center;
+  overflow: hidden;
+  margin: 4px 0 10px;
+}
+.exp-scale {
+  width: 400px;
+  flex: none;
+  transform-origin: top center;
+  app-pitch { display: block; width: 400px; }
+}
+.exp-controls { display: grid; gap: 8px; flex: none; }
+.logo-row { display: flex; gap: 8px; > * { flex: 1; min-height: 44px; } }
+.big { min-height: 50px; font-size: 16px; }

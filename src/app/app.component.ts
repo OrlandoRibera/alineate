@@ -3,6 +3,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
 import { AuthService } from './core/auth.service';
+import { PushService } from './core/push.service';
 
 @Component({
   selector: 'app-root',
@@ -59,6 +60,12 @@ import { AuthService } from './core/auth.service';
           }
           <div><strong>{{ u.name }}</strong><small>{{ u.email }}</small></div>
         </div>
+        <a class="ghost row" routerLink="/perfil" (click)="menu.set(false)">🙋 Mi perfil de jugador y avisos</a>
+        @if (push.state() === 'off') {
+          <button type="button" class="ghost row" (click)="enablePush()" [disabled]="push.busy()">🔔 Activar avisos de confirmaciones</button>
+        } @else if (push.state() === 'on') {
+          <p class="on-note">🔔 Avisos activados en este celular</p>
+        }
         <a class="ghost row" routerLink="/empezar" (click)="menu.set(false)">🧭 Ver el paso a paso</a>
         @if (!auth.demo) {
           <button type="button" class="ghost row danger" (click)="logout()">Cerrar sesión</button>
@@ -89,6 +96,7 @@ import { AuthService } from './core/auth.service';
     .who img { width: 48px; height: 48px; border-radius: 50%; }
     .who div { display: grid; }
     .who small { color: var(--muted); }
+    .on-note { margin: 6px 0 0; text-align: center; color: var(--accent); font-size: 13px; font-weight: 700; }
     .row { display: block; text-align: center; text-decoration: none; min-height: 48px; line-height: 26px; margin-top: 6px; }
   `,
 })
@@ -96,6 +104,15 @@ export class AppComponent {
   protected readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   protected readonly menu = signal(false);
+  protected readonly push = inject(PushService);
+
+  protected async enablePush(): Promise<void> {
+    try {
+      await this.push.enable();
+    } catch {
+      /* el detalle se ve en Mi perfil */
+    }
+  }
 
   private readonly url = toSignal(
     this.router.events.pipe(
@@ -115,6 +132,7 @@ export class AppComponent {
 
   protected async logout(): Promise<void> {
     this.menu.set(false);
+    await this.push.forget();
     await this.auth.signOut();
     this.router.navigateByUrl('/login');
   }

@@ -3,7 +3,7 @@ import { DatePipe } from '@angular/common';
 import { toPng } from 'html-to-image';
 import { DataService } from '../core/data.service';
 import { mapSpot, placed } from '../core/formations';
-import { Availability, Lineup, PlayerSnap } from '../core/models';
+import { Availability, Lineup, Look, PlayerSnap } from '../core/models';
 import { JerseyComponent } from './jersey.component';
 import { TacticLayerComponent } from './tactic-layer.component';
 
@@ -18,9 +18,13 @@ export interface SlotRef {
   imports: [JerseyComponent, DatePipe, TacticLayerComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="card" #card [class.vs]="lineup().teams.length === 2">
+    <div class="card" #card [class.vs]="lineup().teams.length === 2" [class.story]="look().format === 'story'" [class.light]="look().theme === 'light'">
       <header class="head" [class.tappable]="editable()" (click)="editable() && editInfo.emit()">
-        <div class="ball">⚽</div>
+        @if (look().logo) {
+          <img class="logo" [src]="look().logo" alt="" crossorigin="anonymous" />
+        } @else {
+          <div class="ball">⚽</div>
+        }
         <div class="titles">
           <h2>{{ lineup().title || 'Partido con amigos' }}</h2>
           @if (lineup().date || lineup().place) {
@@ -146,7 +150,7 @@ export interface SlotRef {
       @if (lineup().tactic && lineup().showTactic) {
         <div class="tactic-note">📋 <b>{{ lineup().tactic!.name }}</b></div>
       }
-      <footer class="foot">alineate</footer>
+      <footer class="foot">{{ look().format === 'story' ? 'alineate.vercel.app' : 'alineate' }}</footer>
     </div>
   `,
   styleUrl: './pitch.component.scss',
@@ -157,6 +161,9 @@ export class PitchComponent {
   readonly editable = input(false);
   readonly selected = input<SlotRef | null>(null);
   readonly availability = input<Record<string, Availability>>({});
+  /** estilo de la imagen; si no se pasa se usa el guardado en la alineación */
+  readonly lookOverride = input<Look | null>(null, { alias: 'look' });
+  protected readonly look = computed<Look>(() => this.lookOverride() ?? this.lineup().look ?? { format: 'post', theme: 'dark' });
   protected readonly AV_ICON: Record<Availability, string> = { si: '✓', duda: '?', no: '✕' };
   protected readonly AV_LABEL: Record<Availability, string> = { si: 'Confirmado', duda: 'En duda', no: 'No viene' };
   readonly pick = output<SlotRef>();
@@ -261,7 +268,10 @@ export class PitchComponent {
     await document.fonts?.ready;
     // primera pasada "calienta" las imágenes en Safari iOS
     await toPng(el, { pixelRatio: 1, cacheBust: false }).catch(() => null);
-    const url = await toPng(el, { pixelRatio: 2.5, cacheBust: false, backgroundColor: '#0c1f14' });
+    // siempre 1080 px de ancho, sin importar el tamaño de la pantalla
+    const ratio = Math.min(4, 1080 / Math.max(1, el.offsetWidth));
+    const bg = this.look().theme === 'light' ? '#eef2ea' : '#0c1f14';
+    const url = await toPng(el, { pixelRatio: ratio, cacheBust: false, backgroundColor: bg });
     return (await fetch(url)).blob();
   }
 }

@@ -1,6 +1,6 @@
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { AuthService } from './auth.service';
-import { Availability, Lineup, Player, PlayerSnap, Tactic } from './models';
+import { Availability, Lineup, MyProfile, Player, PlayerSnap, Tactic } from './models';
 import { supabase } from './supabase';
 import { blobToDataUrl, readLocal, uid, writeLocal } from './utils';
 
@@ -19,6 +19,10 @@ export interface SharedLineup {
   availability: Record<string, Availability>;
   isOwner: boolean;
   ownerName: string | null;
+  /** jugadores que ya se vincularon a una cuenta */
+  claimed: Record<string, boolean>;
+  /** el jugador vinculado a la cuenta actual, si hay */
+  me: string | null;
 }
 
 /**
@@ -64,7 +68,7 @@ export class DataService {
         this.players.set(readLocal<Player[]>(this.key('players')) ?? []);
         return;
       }
-      const { data, error } = await this.sb.from('players').select('id,name,nickname,number,position,photo').order('number').order('name');
+      const { data, error } = await this.sb.from('players').select('id,name,nickname,number,position,photo,user_id').order('number').order('name');
       if (error) throw error;
       this.players.set((data ?? []) as Player[]);
     } catch (e) {
@@ -87,6 +91,7 @@ export class DataService {
     };
     if (this.sb) {
       const { error } = await this.sb.from('players').upsert(row);
+      row.user_id = p.user_id ?? null;
       if (error) throw error;
     }
     const list = this.players()
@@ -204,11 +209,25 @@ export class DataService {
       const { data, error } = await this.sb.rpc('get_shared_lineup', { p_id: id });
       if (error) throw error;
       if (!data) return null;
-      const r = data as LineupRow & { availability: Record<string, Availability>; is_owner: boolean };
-      return { lineup: fromRow(r), availability: r.availability ?? {}, isOwner: !!r.is_owner, ownerName: r.owner_name };
+      const r = data as LineupRow & {
+        availability: Record<string, Availability>;
+        is_owner: boolean;
+        claimed: Record<string, boolean>;
+        me: string | null;
+      };
+      return {
+        lineup: fromRow(r),
+        availability: r.availability ?? {},
+        isOwner: !!r.is_owner,
+        ownerName: r.owner_name,
+        claimed: r.claimed ?? {},
+        me: r.me ?? null,
+      };
     }
     const l = this.localLineups().find((x) => x.id === id);
-    return l ? { lineup: l, availability: readLocal(this.key('av:' + id)) ?? {}, isOwner: true, ownerName: this.auth.user()?.name ?? null } : null;
+    return l
+      ? { lineup: l, availability: readLocal(this.key('av:' + id)) ?? {}, isOwner: true, ownerName: this.auth.user()?.name ?? null, claimed: {}, me: null }
+      : null;
   }
 
   // ---------- disponibilidad ----------
@@ -232,6 +251,47 @@ export class DataService {
     if (status) av[playerId] = status;
     else delete av[playerId];
     writeLocal(this.key('av:' + lineupId), av);
+  }
+
+  // ---------- perfil propio del jugador ----------
+  /** "Este soy yo": vincula mi cuenta a un jugador de una alineación compartida */
+  async claimPlayer(lineupId: string, playerId: string): Promise<void> {
+    if (!this.sb) return;
+    const { error } = await this.sb.rpc('claim_player', { p_lineup: lineupId, p_player: playerId });
+    if (error) throw error;
+  }
+
+  async releasePlayer(playerId: string): Promise<void> {
+    if (!this.sb) return;
+    const { error } = await this.sb.rpc('release_player', { p_player: playerId });
+    if (error) throw error;
+  }
+
+  async myProfiles(): Promise<MyProfile[]> {
+    if (!this.sb) return [];
+    const { data, error } = await this.sb.rpc('my_profiles');
+    if (error) throw error;
+    return (data ?? []) as MyProfile[];
+  }
+
+  async updateMyProfile(p: MyProfile, photo?: Blob | null): Promise<MyProfile> {
+    let url = p.photo;
+    if (photo) url = await this.upload('fotos', `perfil-${p.id}.jpg`, photo, 'image/jpeg');
+    if (this.sb) {
+      const { error } = await this.sb.rpc('update_my_profile', {
+        p_player: p.id,
+        p_nickname: p.nickname ?? '',
+        p_number: p.number,
+        p_photo: url,
+      });
+      if (error) throw error;
+    }
+    return { ...p, photo: url };
+  }
+
+  /** Logo del equipo para la imagen compartida */
+  uploadLogo(blob: Blob): Promise<string> {
+    return this.upload('camisetas', `logo-${uid()}.png`, blob, 'image/png');
   }
 
   // ---------- tácticas ----------

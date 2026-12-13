@@ -159,6 +159,7 @@
 .vs .tok .name { font-size: 9.5px; }
 
 .name {
+  color: #fff;
   max-width: 130%;
   font-size: 11px;
   font-weight: 700;
@@ -240,4 +241,33 @@
   text-transform: uppercase;
   color: rgba(255, 255, 255, .35);
   padding: 8px 4px 0;
+}
+
+/* ===== plantillas de imagen ===== */
+.logo { width: 34px; height: 34px; border-radius: 8px; object-fit: contain; background: rgba(255, 255, 255, .9); }
+
+.card.story {
+  aspect-ratio: 9 / 16;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 7% 5% 4%;
+  overflow: hidden;
+  .head { padding-bottom: 14px; h2 { font-size: 23px; white-space: normal; line-height: 1.1; } p { font-size: 13.5px; } }
+  .logo { width: 46px; height: 46px; }
+  .ball { font-size: 34px; }
+  .pitch { width: 94%; margin: 0 auto; flex: none; }
+  .team-bar { width: 94%; margin: 0 auto; }
+  .bench { width: 94%; margin: 0 auto; }
+  .foot { margin-top: auto; text-align: center; font-size: 11px; letter-spacing: .2em; padding-top: 10px; }
+}
+
+.card.light {
+  background: linear-gradient(180deg, #f7f9f4 0%, #e6ede1 100%);
+  color: #0c1f14;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .18);
+  .head p, .team-bar small, .bench-row .lbl, .tactic-note { color: #3d6b4e; }
+  .team-bar .dot { border-color: rgba(0, 0, 0, .25); }
+  .sub { background: rgba(0, 0, 0, .07); }
+  .foot { color: rgba(0, 0, 0, .38); }
 }

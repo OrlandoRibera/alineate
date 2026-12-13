@@ -36,7 +36,7 @@ import { errMsg, resizePhoto, uid } from '../core/utils';
               }
               <span class="num">{{ p.number }}</span>
               <strong>{{ p.nickname || p.name }}</strong>
-              <small>{{ posLabel(p.position) }}</small>
+              <small>{{ posLabel(p.position) }}@if (p.user_id) { · 🔗 tiene cuenta }</small>
             </button>
           </li>
         } @empty {

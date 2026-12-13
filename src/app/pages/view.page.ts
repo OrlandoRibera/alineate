@@ -26,10 +26,26 @@ import { PitchComponent } from '../ui/pitch.component';
             @for (p of people(); track p.id) {
               <li [class.me]="me() === p.id" [attr.data-st]="availability()[p.id] || null">
                 <button type="button" class="name" (click)="pick(p.id)">
-                  <span class="num">{{ p.snap.number }}</span>
-                  <span class="who"><strong>{{ p.snap.nickname || p.snap.name }}</strong><small>{{ p.role }}</small></span>
+                  @if (p.snap.photo) {
+                    <img class="av-img" [src]="p.snap.photo" alt="" />
+                  } @else {
+                    <span class="num">{{ p.snap.number }}</span>
+                  }
+                  <span class="who">
+                    <strong>{{ p.snap.nickname || p.snap.name }}
+                      @if (myId() === p.id) {
+                        <em class="you">tú</em>
+                      } @else if (claimed()[p.id]) {
+                        <em class="linked" title="Tiene cuenta vinculada">🔗</em>
+                      }
+                    </strong>
+                    <small>#{{ p.snap.number }} · {{ p.role }}</small>
+                  </span>
                   <span class="st">{{ label(availability()[p.id]) }}</span>
                 </button>
+                @if (canClaim(p.id)) {
+                  <button type="button" class="claim" (click)="claim(p.id)">🙋 Este soy yo</button>
+                }
                 @if (open() === p.id) {
                   <div class="answers">
                     <button type="button" class="si" [class.on]="availability()[p.id] === 'si'" (click)="answer(p.id, 'si')">✓ Voy</button>
@@ -40,6 +56,13 @@ import { PitchComponent } from '../ui/pitch.component';
               </li>
             }
           </ul>
+          @if (!auth.loggedIn()) {
+            <a class="join" [routerLink]="['/login']" [queryParams]="{ next: '/a/' + l.id }">
+              🙋 ¿Quieres tu foto y tu número? <b>Entra con Google</b> y toca "Este soy yo"
+            </a>
+          } @else if (myId()) {
+            <a class="join" routerLink="/perfil">✏️ Editar mi foto, apodo y número</a>
+          }
         </section>
 
         @if (l.tactic && l.showTactic && l.tactic.notes) {
@@ -86,6 +109,11 @@ import { PitchComponent } from '../ui/pitch.component';
     li { border-radius: 12px; background: rgba(255,255,255,.04); border: 1px solid transparent; }
     li.me { border-color: var(--accent); }
     .name { width: 100%; display: flex; align-items: center; gap: 10px; padding: 10px; background: none; border: 0; color: inherit; text-align: left; cursor: pointer; }
+    .av-img { width: 32px; height: 32px; border-radius: 50%; object-fit: cover; flex: none; }
+    .you { font-style: normal; font-size: 10px; font-weight: 900; color: #0c1f14; background: var(--accent); border-radius: 999px; padding: 1px 6px; margin-left: 4px; vertical-align: middle; }
+    .linked { font-style: normal; font-size: 11px; margin-left: 4px; }
+    .claim { display: block; width: calc(100% - 20px); margin: 0 10px 10px; min-height: 40px; border-radius: 10px; border: 1px dashed rgba(198,241,53,.6); background: none; color: var(--accent); font-weight: 800; cursor: pointer; }
+    .join { display: block; margin-top: 12px; padding: 12px; border-radius: 12px; text-align: center; font-size: 13px; color: var(--accent); background: rgba(198,241,53,.08); text-decoration: none; line-height: 1.4; }
     .num { min-width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: rgba(255,255,255,.12); font-weight: 800; font-size: 12px; }
     .who { flex: 1; display: grid; small { color: var(--muted); font-size: 11px; } }
     .st { font-size: 12px; font-weight: 800; color: var(--muted); }
@@ -122,6 +150,9 @@ export class ViewPage implements OnInit {
   protected readonly open = signal<string | null>(null);
   protected readonly me = signal<string | null>(null);
   protected readonly toast = signal<string | null>(null);
+  protected readonly claimed = signal<Record<string, boolean>>({});
+  /** jugador vinculado a mi cuenta en esta alineación */
+  protected readonly myId = signal<string | null>(null);
   private readonly pitch = viewChild(PitchComponent);
 
   /** Convocados: suplentes primero (son los que más necesitan confirmar) */
@@ -158,8 +189,29 @@ export class ViewPage implements OnInit {
       this.availability.set(r.availability);
       this.isOwner.set(r.isOwner);
       this.owner.set(r.ownerName);
+      this.claimed.set(r.claimed);
+      this.myId.set(r.me);
+      if (r.me) this.me.set(r.me);
     } catch (e) {
       this.missing.set(true);
+      this.flash(errMsg(e));
+    }
+  }
+
+  /** Mostrar "Este soy yo" solo a quien tiene sesión, no es el organizador y aún no eligió a nadie */
+  protected canClaim(id: string): boolean {
+    return this.auth.loggedIn() && !this.auth.demo && !this.isOwner() && !this.myId() && !this.claimed()[id] && this.open() === id;
+  }
+
+  protected async claim(playerId: string): Promise<void> {
+    try {
+      await this.data.claimPlayer(this.id(), playerId);
+      this.claimed.update((c) => ({ ...c, [playerId]: true }));
+      this.myId.set(playerId);
+      this.me.set(playerId);
+      writeLocal('me:' + this.id(), playerId);
+      this.flash('¡Listo! Ahora puedes poner tu foto en Mi perfil 🙌');
+    } catch (e) {
       this.flash(errMsg(e));
     }
   }
