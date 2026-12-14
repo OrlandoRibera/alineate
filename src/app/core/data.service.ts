@@ -261,6 +261,28 @@ export class DataService {
     if (error) throw error;
   }
 
+  /** "Este soy yo": vincula mi cuenta a un jugador de mi propia lista (mueve el vínculo si ya tenía otro) */
+  async claimOwnPlayer(playerId: string): Promise<void> {
+    const me = this.auth.user()?.id ?? null;
+    if (this.sb) {
+      const { error } = await this.sb.rpc('claim_own_player', { p_player: playerId });
+      if (error) throw error;
+    }
+    this.players.update((list) => list.map((p) => (p.id === playerId ? { ...p, user_id: me } : p.user_id === me ? { ...p, user_id: null } : p)));
+    if (!this.sb) writeLocal(this.key('players'), this.players());
+  }
+
+  async releaseOwnPlayer(playerId: string): Promise<void> {
+    await this.releasePlayer(playerId);
+    this.players.update((list) => list.map((p) => (p.id === playerId ? { ...p, user_id: null } : p)));
+    if (!this.sb) writeLocal(this.key('players'), this.players());
+  }
+
+  /** id de mi cuenta, para marcar "Tú" en la lista */
+  myId(): string | null {
+    return this.auth.user()?.id ?? null;
+  }
+
   async releasePlayer(playerId: string): Promise<void> {
     if (!this.sb) return;
     const { error } = await this.sb.rpc('release_player', { p_player: playerId });
@@ -268,7 +290,13 @@ export class DataService {
   }
 
   async myProfiles(): Promise<MyProfile[]> {
-    if (!this.sb) return [];
+    if (!this.sb) {
+      const me = this.myId();
+      const owner = this.auth.user()?.name ?? 'Tú';
+      return this.players()
+        .filter((p) => p.user_id && p.user_id === me)
+        .map((p) => ({ id: p.id, name: p.name, nickname: p.nickname ?? null, number: p.number, position: p.position, photo: p.photo ?? null, owner_name: owner }) as MyProfile);
+    }
     const { data, error } = await this.sb.rpc('my_profiles');
     if (error) throw error;
     return (data ?? []) as MyProfile[];

@@ -37,7 +37,7 @@ import { errMsg, resizePhoto, uid } from '../core/utils';
               }
               <span class="num">{{ p.number }}</span>
               <strong>{{ p.nickname || p.name }}</strong>
-              <small>{{ posLabel(p.position) }}@if (p.user_id) { · 🔗 tiene cuenta }</small>
+              <small>{{ posLabel(p.position) }}@if (p.user_id && p.user_id === me) { · <b class="you">Tú</b> } @else if (p.user_id) { · 🔗 con cuenta }</small>
             </button>
           </li>
         } @empty {
@@ -84,6 +84,19 @@ import { errMsg, resizePhoto, uid } from '../core/utils';
         <div class="chips pos">
           @for (pos of POSITIONS; track pos.id) {
             <button type="button" class="chip sm" [class.on]="e.position === pos.id" (click)="e.position = pos.id">{{ pos.label }}</button>
+          }
+        </div>
+        <div class="me-row">
+          @if (e.user_id && e.user_id === me) {
+            <span class="me-on"><span class="em">🙋</span><span><b>Este eres tú</b><small>Lo ves y editas en Mi perfil</small></span></span>
+            <button type="button" class="link-btn" (click)="unlinkMe(e)">No soy yo</button>
+          } @else if (e.user_id) {
+            <span class="me-off">🔗 Vinculado a la cuenta de este jugador</span>
+          } @else {
+            <label class="me-check">
+              <input type="checkbox" [checked]="meToggle()" (change)="meToggle.set($any($event.target).checked)" />
+              <span><b>Este soy yo</b><small>Vincula este jugador a tu cuenta</small></span>
+            </label>
           }
         </div>
         <div class="btns">
@@ -160,6 +173,13 @@ import { errMsg, resizePhoto, uid } from '../core/utils';
     .pos { margin-top: 12px; }
     .btns { display: flex; gap: 8px; margin-top: 16px; button { flex: 1; padding: 13px; } }
     .next { display: grid; gap: 14px; }
+    .you { color: var(--accent); }
+    .me-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 14px; padding: 10px 12px; border-radius: 12px; background: rgba(255,255,255,.04); border: 1px solid var(--line);
+      small { display: block; color: var(--muted); font-size: 12px; font-weight: 400; } }
+    .me-on { display: flex; gap: 10px; align-items: center; .em { font-size: 22px; } b { display: block; font-size: 15px; } }
+    .me-off { color: var(--muted); font-size: 13px; }
+    .me-check { display: flex; align-items: center; gap: 10px; cursor: pointer; width: 100%;
+      input { width: 22px; height: 22px; accent-color: var(--accent); flex: none; } span { display: grid; } b { font-size: 15px; } }
     .hero { display: grid; justify-items: center; text-align: center; gap: 4px; padding-top: 6px;
       .emo { font-size: 44px; animation: pop .5s cubic-bezier(.2, 1.6, .4, 1) both; }
       strong { font-size: 20px; } small { color: var(--muted); font-size: 14px; } }
@@ -184,6 +204,20 @@ export class PlayersPage {
   protected query = '';
   protected readonly legacy = signal(0);
   protected readonly nextOpen = signal(false);
+  protected readonly meToggle = signal(false);
+  protected get me(): string | null {
+    return this.data.myId();
+  }
+
+  protected async unlinkMe(e: Player): Promise<void> {
+    try {
+      await this.data.releaseOwnPlayer(e.id);
+      this.edit.set({ ...e, user_id: null });
+      this.flash('Listo, ya no estás vinculado a ' + e.name);
+    } catch (err) {
+      this.flash(errMsg(err));
+    }
+  }
   private readonly router = inject(Router);
 
   /** El formato más grande que ya pueden jugar con este plantel */
@@ -234,6 +268,7 @@ export class PlayersPage {
 
   protected open(p?: Player): void {
     this.isNew.set(!p);
+    this.meToggle.set(false);
     this.photo = null;
     this.preview.set(null);
     if (p) {
@@ -272,8 +307,14 @@ export class PlayersPage {
     this.busy.set('Guardando…');
     try {
       const wasNew = this.isNew();
+      const claim = this.meToggle() && !e.user_id;
       await this.data.savePlayer(e, this.photo);
+      if (claim) await this.data.claimOwnPlayer(e.id);
       this.close();
+      if (claim) {
+        this.flash(`¡Listo! Eres ${e.nickname || e.name} 🙋 · Edita tu perfil en Mi perfil`);
+        return;
+      }
       // al completar un plantel mínimo, mostrar qué más se puede hacer (una sola vez)
       if (wasNew && this.data.players().length >= 5 && !this.data.readFlag('next-after-players')) {
         setTimeout(() => this.nextOpen.set(true), 450);

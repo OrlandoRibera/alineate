@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { AuthService } from '../core/auth.service';
@@ -50,7 +50,19 @@ import { errMsg, resizePhoto } from '../core/utils';
           <section class="empty">
             <span class="big">🙋</span>
             <strong>Todavía no estás vinculado a ningún jugador</strong>
-            <p>Cuando un amigo te mande el link de un partido, toca <b>"Este soy yo"</b> junto a tu nombre. Desde ahí podrás poner tu foto y tu número.</p>
+            @if (data.players().length) {
+              <p>¿Cuál eres tú en tu plantel?</p>
+              <div class="pick-me">
+                @for (pl of freePlayers(); track pl.id) {
+                  <button type="button" class="chip" (click)="claimOwn(pl.id)" [disabled]="claiming()">
+                    <span class="n">{{ pl.number }}</span>{{ pl.nickname || pl.name }}
+                  </button>
+                }
+              </div>
+              <p class="hint">¿No estás en la lista? <a routerLink="/jugadores">Agrégate</a> y marca <b>"Este soy yo"</b>.</p>
+            } @else {
+              <p><a routerLink="/jugadores">Agrégate como jugador</a> y marca <b>"Este soy yo"</b>, o toca ese botón junto a tu nombre en el link de un partido de un amigo.</p>
+            }
           </section>
         }
       }
@@ -100,6 +112,8 @@ import { errMsg, resizePhoto } from '../core/utils';
     .two { display: grid; grid-template-columns: 1fr 76px; gap: 8px; margin-top: 4px; }
     label { display: grid; gap: 4px; span { font-size: 12px; color: var(--muted); } }
     .btns { display: flex; gap: 8px; margin-top: 12px; button { flex: 1; min-height: 46px; } }
+    .pick-me { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 6px 0; .chip { display: inline-flex; align-items: center; gap: 6px; } .n { font-weight: 900; color: var(--accent); } }
+    .hint { font-size: 13px !important; a { color: var(--accent); } }
     .empty { text-align: center; padding: 30px 14px; display: grid; gap: 6px; color: var(--muted); .big { font-size: 40px; } strong { color: var(--text); } p { margin: 0; line-height: 1.45; font-size: 14px; } }
     .notif h2 { margin: 0 0 6px; font-size: 16px; }
     .notif p { color: var(--muted); font-size: 14px; line-height: 1.45; margin: 0 0 12px; }
@@ -108,13 +122,29 @@ import { errMsg, resizePhoto } from '../core/utils';
   `,
 })
 export class ProfilePage implements OnInit {
-  private readonly data = inject(DataService);
+  protected readonly data = inject(DataService);
   protected readonly auth = inject(AuthService);
   protected readonly push = inject(PushService);
   protected readonly list = signal<MyProfile[] | null>(null);
   protected readonly previews = signal<Record<string, string>>({});
   protected readonly toast = signal<string | null>(null);
   private readonly photos = new Map<string, Blob>();
+
+  protected readonly claiming = signal(false);
+  protected readonly freePlayers = computed(() => this.data.players().filter((p) => !p.user_id));
+
+  protected async claimOwn(id: string): Promise<void> {
+    this.claiming.set(true);
+    try {
+      await this.data.claimOwnPlayer(id);
+      this.list.set(await this.data.myProfiles());
+      this.flash('¡Listo! Ya estás vinculado 🙋');
+    } catch (e) {
+      this.flash(errMsg(e));
+    } finally {
+      this.claiming.set(false);
+    }
+  }
 
   async ngOnInit(): Promise<void> {
     try {
@@ -155,7 +185,7 @@ export class ProfilePage implements OnInit {
   protected async release(p: MyProfile): Promise<void> {
     if (!confirm(`¿Dejar de ser "${p.name}" en el plantel de ${p.owner_name}?`)) return;
     try {
-      await this.data.releasePlayer(p.id);
+      await this.data.releaseOwnPlayer(p.id);
       this.list.update((l) => (l ?? []).filter((x) => x.id !== p.id));
     } catch (e) {
       this.flash(errMsg(e));
