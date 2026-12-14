@@ -58,8 +58,8 @@ import { joinWhen } from '../core/when';
     .nm { display: grid; gap: 10px; }
     .lbl { margin: 4px 0 -2px; font-size: 12px; color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
     .chips { display: flex; flex-wrap: wrap; gap: 6px; small { opacity: .7; margin-left: 4px; font-size: 11px; } }
-    .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-    label { display: grid; gap: 4px; span { font-size: 12px; color: var(--muted); } input { min-width: 0; } }
+    .two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+    label { display: grid; gap: 4px; min-width: 0; span { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } input { min-width: 0; } }
     .hint, .note { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.4; }
     .note { font-size: 12px; }
     .wide { width: 100%; min-height: 50px; font-size: 16px; }

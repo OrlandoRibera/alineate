@@ -98,7 +98,7 @@
 }
 
 .title-input { font-size: 17px; font-weight: 700; }
-.row2 { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 8px; margin-top: 8px; input { min-width: 0; } }
+.row2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; margin-top: 8px; input { min-width: 0; } label > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } }
 label { display: grid; gap: 4px; min-width: 0; span { font-size: 12px; color: var(--muted); } }
 input[type='datetime-local'] { font-size: 14px; padding-inline: 8px; }
 
@@ -431,5 +431,5 @@ input[type='datetime-local'] { font-size: 14px; padding-inline: 8px; }
   span { flex: 1; } .primary { min-height: 38px; padding: 6px 12px; } .x { background: none; border: 0; color: var(--muted); font-size: 22px; width: 34px; height: 34px; cursor: pointer; }
 }
 .row1 { margin-top: 8px; }
-input[type='date'], input[type='time'] { font-size: 14px; padding-inline: 8px; }
+input[type='date'], input[type='time'] { padding-inline: 10px; }
 input[type='time']:disabled { opacity: .45; }
