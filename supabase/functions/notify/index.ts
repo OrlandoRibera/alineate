@@ -55,7 +55,7 @@ Deno.serve(async (req) => {
 
     const payload = JSON.stringify({
       title: (TEXT[status] ?? TEXT.duda)(name),
-      body: `${lineup.title || 'Partido con amigos'} · ${going ?? 0} confirmados`,
+      body: `${lineup.title || 'Partido con amigos'} · ${going ?? 0} ${going === 1 ? 'confirmado' : 'confirmados'}`,
       url: `/partido/${lineup_id}`,
       tag: `lineup-${lineup_id}`,
     });
@@ -97,7 +97,12 @@ async function newMatch(lineupId: string, actor: string | null) {
   const payload = JSON.stringify({
     title: `📅 Nuevo partido: ${m.title || 'Partido'}`,
     body: `${when}${place} · ¿Vas? Confírmalo`.replace(/^ · /, ''),
-    url: `/a/${lineupId}`,
+    url: `/a/${lineupId}?rsvp=1`,
+    actionUrl: `/a/${lineupId}?rsvp={action}`,
+    actions: [
+      { action: 'si', title: '✅ Voy' },
+      { action: 'no', title: '❌ No voy' },
+    ],
     tag: `match-${lineupId}`,
   });
   return { sent: await sendTo([...new Set(to)], payload) };

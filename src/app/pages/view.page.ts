@@ -6,12 +6,49 @@ import { Availability, Lineup, PlayerSnap } from '../core/models';
 import { lineupText } from '../core/share';
 import { errMsg, readLocal, shareOrDownload, slug, writeLocal } from '../core/utils';
 import { PitchComponent } from '../ui/pitch.component';
+import { WhenPipe } from '../core/when';
 
 @Component({
   selector: 'app-view',
   standalone: true,
-  imports: [PitchComponent, RouterLink],
+  imports: [PitchComponent, RouterLink, WhenPipe],
   template: `
+    @if (quick() && lineup(); as l) {
+      <div class="sheet-backdrop" (click)="closeQuick()"></div>
+      <div class="sheet quick" role="dialog" aria-label="Confirmar asistencia">
+        <small class="q-kick">{{ l.date ? (l.date | when: 'line') : 'Partido' }}{{ l.place ? ' · ' + l.place : '' }}</small>
+        <strong class="q-title">{{ l.title || 'Partido' }}</strong>
+        @if (mine(); as p) {
+          @if (quickDone(); as st) {
+            <div class="q-done" [attr.data-st]="st">
+              <span class="big">{{ st === 'si' ? '✅' : st === 'duda' ? '❔' : '❌' }}</span>
+              <b>{{ st === 'si' ? '¡Nos vemos en la cancha!' : st === 'duda' ? 'Quedaste en duda' : 'Anotado: no vas' }}</b>
+              <small>{{ p.snap.nickname || p.snap.name }} · {{ count().si }} {{ count().si === 1 ? 'confirmado' : 'confirmados' }}</small>
+            </div>
+            <div class="q-row">
+              <button type="button" class="ghost" (click)="quickDone.set(null)">Cambiar</button>
+              <button type="button" class="primary" (click)="closeQuick()">Ver partido</button>
+            </div>
+          } @else {
+            <p class="q-who">¿Vas, <b>{{ p.snap.nickname || p.snap.name }}</b>?</p>
+            <div class="q-btns">
+              <button type="button" class="si" [class.on]="availability()[p.id] === 'si'" (click)="quickAnswer('si')">✅<span>Voy</span></button>
+              <button type="button" class="duda" [class.on]="availability()[p.id] === 'duda'" (click)="quickAnswer('duda')">❔<span>Duda</span></button>
+              <button type="button" class="no" [class.on]="availability()[p.id] === 'no'" (click)="quickAnswer('no')">❌<span>No voy</span></button>
+            </div>
+          }
+        } @else {
+          <p class="q-who">¿Cuál eres tú?</p>
+          <div class="q-pick">
+            @for (p of people(); track p.id) {
+              <button type="button" class="chip" (click)="quickPick(p.id)"><b>{{ p.snap.number }}</b> {{ p.snap.nickname || p.snap.name }}</button>
+            }
+          </div>
+          <p class="q-note">Lo recordamos en este celular. Si no estás en la lista, no te convocaron a este partido.</p>
+        }
+      </div>
+    }
+
     <div class="page">
       @if (lineup(); as l) {
         @if (owner()) {
@@ -21,7 +58,7 @@ import { PitchComponent } from '../ui/pitch.component';
 
         <section class="rsvp">
           <h2>¿Juegas este partido?</h2>
-          <p class="lead">Toca tu nombre y responde. {{ count().si }} confirmados de {{ count().total }}.</p>
+          <p class="lead">Toca tu nombre y responde. {{ count().si }} de {{ count().total }} {{ count().si === 1 ? 'confirmado' : 'confirmados' }}.</p>
           <ul>
             @for (p of people(); track p.id) {
               <li [class.me]="me() === p.id" [attr.data-st]="availability()[p.id] || null">
@@ -99,6 +136,21 @@ import { PitchComponent } from '../ui/pitch.component';
     </div>
   `,
   styles: `
+    .quick { display: grid; gap: 10px; text-align: center; padding-bottom: calc(22px + env(safe-area-inset-bottom)); }
+    .q-kick { color: var(--accent); font-weight: 800; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; }
+    .q-title { font-size: 21px; }
+    .q-who { margin: 4px 0 0; font-size: 16px; }
+    .q-btns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+      button { display: grid; justify-items: center; gap: 4px; padding: 16px 6px; min-height: 92px; border-radius: 16px; font-size: 28px; cursor: pointer;
+        border: 1.5px solid var(--line); background: rgba(255,255,255,.05); color: var(--text);
+        span { font-size: 15px; font-weight: 800; } }
+      .si.on { border-color: #22c55e; background: rgba(34,197,94,.2); } .duda.on { border-color: #facc15; background: rgba(250,204,21,.18); } .no.on { border-color: #ef4444; background: rgba(239,68,68,.18); } }
+    .q-done { display: grid; justify-items: center; gap: 4px; padding: 10px 0 4px; animation: pop .35s cubic-bezier(.2, 1.5, .4, 1) both;
+      .big { font-size: 52px; } b { font-size: 18px; } small { color: var(--muted); } }
+    @keyframes pop { from { transform: scale(.6); opacity: 0; } }
+    .q-row { display: flex; gap: 8px; button { flex: 1; min-height: 48px; } }
+    .q-pick { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; b { color: var(--accent); } }
+    .q-note { color: var(--muted); font-size: 12px; margin: 0; }
     .page { padding-top: calc(10px + env(safe-area-inset-top)); padding-bottom: 30px; }
     .by { color: var(--muted); font-size: 13px; text-align: center; margin: 4px 0 10px; }
     .rsvp { margin-top: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 14px; }
@@ -140,6 +192,8 @@ export class ViewPage implements OnInit {
   private readonly data = inject(DataService);
   private readonly router = inject(Router);
   readonly id = input.required<string>();
+  /** ?rsvp=1 abre la confirmación rápida · ?rsvp=si|duda|no responde directo (desde la notificación) */
+  readonly rsvp = input<string>();
 
   protected readonly lineup = signal<Lineup | null>(null);
   protected readonly availability = signal<Record<string, Availability>>({});
@@ -192,10 +246,62 @@ export class ViewPage implements OnInit {
       this.claimed.set(r.claimed);
       this.myId.set(r.me);
       if (r.me) this.me.set(r.me);
+      this.startQuick();
     } catch (e) {
       this.missing.set(true);
       this.flash(errMsg(e));
     }
+  }
+
+  // ---------- confirmación rápida (al tocar la notificación) ----------
+  protected readonly quick = signal(false);
+  protected readonly quickDone = signal<Availability | null>(null);
+  /** mi jugador en este partido (vinculado a mi cuenta o elegido antes en este celular) */
+  protected readonly mine = computed(() => {
+    const id = this.myId() ?? this.me();
+    return this.people().find((p) => p.id === id) ?? null;
+  });
+
+  private startQuick(): void {
+    const r = this.rsvp();
+    if (!r) return;
+    this.quick.set(true);
+    const st = r === 'si' || r === 'duda' || r === 'no' ? (r as Availability) : null;
+    if (st && this.mine()) this.quickAnswer(st);
+    // limpia el ?rsvp para que recargar no vuelva a responder
+    this.router.navigate([], { queryParams: { rsvp: null }, queryParamsHandling: 'merge', replaceUrl: true });
+  }
+
+  /** Responde sin alternar (tocar "Voy" dos veces sigue siendo "Voy") */
+  protected async quickAnswer(st: Availability): Promise<void> {
+    const p = this.mine();
+    if (!p) return;
+    const prev = this.availability()[p.id];
+    this.availability.update((a) => ({ ...a, [p.id]: st }));
+    this.quickDone.set(st);
+    try {
+      if (prev !== st) await this.data.setAvailability(this.id(), p.id, st);
+      if ((navigator as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation?.hasBeenActive) navigator.vibrate?.(12);
+    } catch (e) {
+      this.availability.update((a) => {
+        const c = { ...a };
+        if (prev) c[p.id] = prev;
+        else delete c[p.id];
+        return c;
+      });
+      this.quickDone.set(null);
+      this.flash('No se pudo guardar: ' + errMsg(e));
+    }
+  }
+
+  protected quickPick(id: string): void {
+    this.me.set(id);
+    writeLocal('me:' + this.id(), id);
+  }
+
+  protected closeQuick(): void {
+    this.quick.set(false);
+    this.quickDone.set(null);
   }
 
   /** Mostrar "Este soy yo" solo a quien tiene sesión, no es el organizador y aún no eligió a nadie */
