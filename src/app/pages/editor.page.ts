@@ -7,6 +7,7 @@ import { FORMATIONS, FORMATS } from '../core/formations';
 import { fillRandom, makeTeam, newLineup } from '../core/lineup';
 import { Availability, ExportTheme, KIT_PRESETS, Kit, Lineup, Look, PATTERNS, POSITIONS, Player, PlayerSnap, SquadLineup, Tactic, Team } from '../core/models';
 import { NewMatchComponent } from '../ui/new-match.component';
+import { datePart, joinWhen, timePart } from '../core/when';
 import { lineupText } from '../core/share';
 import { suggestedTactics } from '../core/tactics';
 import { errMsg as msg, resizeKit, shareOrDownload, slug, uid } from '../core/utils';
@@ -46,6 +47,8 @@ export class EditorPage implements OnInit {
     this.mode() === 'lineup' ? { ...this.lineup(), title: this.lineupName() || 'Alineación' } : this.lineup(),
   );
   protected readonly matchOpen = signal(false);
+  /** el afiche no muestra la táctica (las jugadas se comparten como GIF) */
+  protected readonly exportLineup = computed<Lineup>(() => ({ ...this.shown(), tactic: null, showTactic: false }));
   /** partidos próximos que usan una versión anterior de esta alineación */
   protected readonly stale = signal<Lineup[]>([]);
   private readonly keepCopy = signal(false);
@@ -418,6 +421,17 @@ export class EditorPage implements OnInit {
     this.saveState.set('pending');
     clearTimeout(this.saveTimer);
     this.saveTimer = setTimeout(() => this.save(true), 900);
+  }
+
+  protected readonly datePart = datePart;
+  protected readonly timePart = timePart;
+
+  protected setDate(d: string): void {
+    this.setField('date', joinWhen(d, timePart(this.lineup().date)));
+  }
+
+  protected setTime(t: string): void {
+    this.setField('date', joinWhen(datePart(this.lineup().date), t));
   }
 
   protected setField<K extends 'title' | 'date' | 'place' | 'display' | 'showTactic'>(k: K, v: Lineup[K]): void {

@@ -1,3 +1,4 @@
+import { formatWhen } from './when';
 import { Availability, Lineup, PlayerSnap } from './models';
 
 const MARK: Record<Availability, string> = { si: '✅', duda: '❔', no: '❌' };
@@ -11,7 +12,7 @@ export function lineupText(
 ): string {
   const out: string[] = [];
   out.push(`⚽ *${l.title || 'Partido con amigos'}*`);
-  const meta = [l.date ? formatDate(l.date) : '', l.place].filter(Boolean).join(' · ');
+  const meta = [l.date ? formatWhen(l.date, 'card') : '', l.place].filter(Boolean).join(' · ');
   if (meta) out.push(meta);
   for (const t of l.teams) {
     out.push('', `*${t.name}* (${t.formation})`);
@@ -32,10 +33,4 @@ export function lineupText(
   if (l.tactic && l.showTactic) out.push('', `📋 Táctica: ${l.tactic.name}`);
   if (link) out.push('', `¿Juegas? Confirma aquí: ${link}`);
   return out.join('\n');
-}
-
-function formatDate(v: string): string {
-  const d = new Date(v);
-  if (isNaN(d.getTime())) return v;
-  return d.toLocaleString('es', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 }

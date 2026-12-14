@@ -108,9 +108,15 @@
          [ngModel]="lineup().title" (ngModelChange)="setField('title', $event)" />
   <div class="row2">
     <label>
-      <span>📅 Fecha y hora</span>
-      <input #dateInput type="datetime-local" [ngModel]="lineup().date" (ngModelChange)="setField('date', $event)" />
+      <span>📅 Fecha</span>
+      <input #dateInput type="date" [ngModel]="datePart(lineup().date)" (ngModelChange)="setDate($event)" />
     </label>
+    <label>
+      <span>🕗 Hora <small>(opcional)</small></span>
+      <input type="time" [ngModel]="timePart(lineup().date)" (ngModelChange)="setTime($event)" [disabled]="!lineup().date" />
+    </label>
+  </div>
+  <div class="row1">
     <label>
       <span>📍 Cancha</span>
       <input placeholder="Lugar" maxlength="40" enterkeyhint="done" [ngModel]="lineup().place" (ngModelChange)="setField('place', $event)" />
@@ -381,7 +387,7 @@
     </div>
     <div class="exp-preview" #expBox [style.height.px]="previewH()">
       <div class="exp-scale" [style.transform]="'scale(' + previewK() + ')'">
-        <app-pitch #exportPitch [lineup]="shown()" [availability]="availability()" [look]="look()" />
+        <app-pitch #exportPitch [lineup]="exportLineup()" [availability]="availability()" [look]="look()" />
       </div>
     </div>
     <div class="exp-controls">

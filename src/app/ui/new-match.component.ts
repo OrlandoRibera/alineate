@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { DataService } from '../core/data.service';
 import { Lineup, Squad } from '../core/models';
 import { errMsg } from '../core/utils';
+import { joinWhen } from '../core/when';
 
 /** Hoja para crear un partido: equipo, alineación, fecha, cancha y rival */
 @Component({
@@ -40,9 +41,10 @@ import { errMsg } from '../core/utils';
       }
 
       <div class="two">
-        <label><span>📅 Fecha y hora</span><input name="date" type="datetime-local" [(ngModel)]="date" /></label>
-        <label><span>📍 Cancha</span><input name="place" maxlength="40" placeholder="Ej: Cancha 3" [(ngModel)]="place" /></label>
+        <label><span>📅 Fecha</span><input name="date" type="date" [(ngModel)]="date" /></label>
+        <label><span>🕗 Hora <small>(opcional)</small></span><input name="time" type="time" [(ngModel)]="time" [disabled]="!date" /></label>
       </div>
+      <label><span>📍 Cancha</span><input name="place" maxlength="40" placeholder="Ej: Cancha 3" [(ngModel)]="place" /></label>
       <label><span>🆚 Rival <small>(opcional)</small></span><input name="rival" maxlength="28" placeholder="Ej: Los del jueves" [(ngModel)]="rival" /></label>
 
       <p class="note">El partido guarda una copia de la alineación. Si después la cambias en el equipo, te avisamos para actualizarla.</p>
@@ -83,6 +85,7 @@ export class NewMatchComponent {
     return ls.find((l) => l.id === want)?.id ?? ls[0]?.id ?? null;
   });
   protected date = '';
+  protected time = '';
   protected place = '';
   protected rival = '';
   protected readonly busy = signal(false);
@@ -115,7 +118,7 @@ export class NewMatchComponent {
         sl = await this.data.saveSquadLineup(sq.id, this.data.blankSquadLineup(sq, 'Titular'));
         sq = this.data.squads().find((s) => s.id === sq!.id)!;
       }
-      const m = await this.data.createMatch(sq, sl, { date: this.date, place: this.place, rival: this.rival });
+      const m = await this.data.createMatch(sq, sl, { date: joinWhen(this.date, this.time), place: this.place, rival: this.rival });
       this.created.emit(m);
     } catch (e) {
       this.error.set(errMsg(e));

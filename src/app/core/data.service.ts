@@ -3,6 +3,7 @@ import { AuthService } from './auth.service';
 import { Availability, KIT_PRESETS, Lineup, MyProfile, Player, PlayerSnap, Squad, SquadLineup, Tactic } from './models';
 import { makeTeam } from './lineup';
 import { supabase } from './supabase';
+import { hasTime, parseWhen } from './when';
 import { blobToDataUrl, readLocal, uid, writeLocal } from './utils';
 
 interface LineupRow {
@@ -253,8 +254,11 @@ export class DataService {
 
   /** ¿El partido todavía no se jugó? (sin fecha cuenta como pendiente) */
   isUpcoming(m: Lineup): boolean {
-    if (!m.date) return true;
-    return new Date(m.date).getTime() > Date.now() - 3 * 3600_000;
+    const d = parseWhen(m.date);
+    if (!d) return true;
+    // sin hora: cuenta como pendiente todo ese día
+    const end = hasTime(m.date) ? d.getTime() + 3 * 3600_000 : d.getTime() + 24 * 3600_000;
+    return end > Date.now();
   }
 
   /** La alineación del equipo de la que salió el partido, si cambió después de copiarla */

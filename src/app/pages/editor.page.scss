@@ -430,3 +430,6 @@ input[type='datetime-local'] { font-size: 14px; padding-inline: 8px; }
   font-size: 13.5px; animation: plan-in .3s ease both;
   span { flex: 1; } .primary { min-height: 38px; padding: 6px 12px; } .x { background: none; border: 0; color: var(--muted); font-size: 22px; width: 34px; height: 34px; cursor: pointer; }
 }
+.row1 { margin-top: 8px; }
+input[type='date'], input[type='time'] { font-size: 14px; padding-inline: 8px; }
+input[type='time']:disabled { opacity: .45; }

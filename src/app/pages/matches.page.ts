@@ -7,10 +7,12 @@ import { errMsg } from '../core/utils';
 import { NewMatchComponent } from '../ui/new-match.component';
 
 /** Partidos: próximos y jugados, cada uno con su copia de la alineación y su lista de asistencia */
+import { WhenPipe } from '../core/when';
+
 @Component({
   selector: 'app-matches',
   standalone: true,
-  imports: [RouterLink, DatePipe, NewMatchComponent],
+  imports: [WhenPipe, RouterLink, DatePipe, NewMatchComponent],
   template: `
     <div class="page">
       <h1>Partidos</h1>
@@ -37,7 +39,7 @@ import { NewMatchComponent } from '../ui/new-match.component';
                 <a [routerLink]="['/partido', m.id]" class="info">
                   <span class="cal">
                     @if (m.date) {
-                      <b>{{ m.date | date: 'd' : undefined : 'es' }}</b><span>{{ m.date | date: 'MMM' : undefined : 'es' }}</span>
+                      <b>{{ m.date | when: 'day' }}</b><span>{{ m.date | when: 'month' }}</span>
                     } @else {
                       <b>?</b><span>fecha</span>
                     }
@@ -45,7 +47,7 @@ import { NewMatchComponent } from '../ui/new-match.component';
                   <span class="txt">
                     <strong>{{ m.title || 'Partido' }}</strong>
                     <small>
-                      @if (m.date) { {{ m.date | date: 'EEE HH:mm' : undefined : 'es' }} · }
+                      @if (m.date) { {{ m.date | when: 'short' }} · }
                       {{ squadName(m) }} · {{ m.source?.name || 'F' + m.format }}
                     </small>
                     <span class="tags">
@@ -66,7 +68,7 @@ import { NewMatchComponent } from '../ui/new-match.component';
               <li>
                 <a [routerLink]="['/partido', m.id]" class="info">
                   <span class="cal dim">
-                    <b>{{ m.date | date: 'd' : undefined : 'es' }}</b><span>{{ m.date | date: 'MMM' : undefined : 'es' }}</span>
+                    <b>{{ m.date | when: 'day' }}</b><span>{{ m.date | when: 'month' }}</span>
                   </span>
                   <span class="txt">
                     <strong>{{ m.title || 'Partido' }}</strong>

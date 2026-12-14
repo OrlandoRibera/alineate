@@ -12,10 +12,12 @@ export interface SlotRef {
   slot: number; // -1 = suplente nuevo
 }
 
+import { WhenPipe } from '../core/when';
+
 @Component({
   selector: 'app-pitch',
   standalone: true,
-  imports: [JerseyComponent, DatePipe, TacticLayerComponent],
+  imports: [WhenPipe, JerseyComponent, DatePipe, TacticLayerComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div
@@ -54,13 +56,13 @@ export interface SlotRef {
             <div class="when">
               @if (lineup().date) {
                 <div class="cal">
-                  <b>{{ lineup().date | date: 'd' : undefined : 'es' }}</b>
-                  <span>{{ lineup().date | date: 'MMM' : undefined : 'es' }}</span>
+                  <b>{{ lineup().date | when: 'day' }}</b>
+                  <span>{{ lineup().date | when: 'month' }}</span>
                 </div>
               }
               <div class="wtxt">
                 @if (lineup().date) {
-                  <strong>{{ lineup().date | date: 'EEEE · HH:mm' : undefined : 'es' }}</strong>
+                  <strong>{{ lineup().date | when: 'long' }}</strong>
                 }
                 @if (lineup().place) {
                   <span>📍 {{ lineup().place }}</span>
@@ -81,7 +83,7 @@ export interface SlotRef {
           @if (lineup().date || lineup().place) {
             <p>
               @if (lineup().date) {
-                {{ lineup().date | date: "EEE d MMM · HH:mm" : undefined : 'es' }}
+                {{ lineup().date | when: 'line' }}
               }
               @if (lineup().date && lineup().place) {
                 ·

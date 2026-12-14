@@ -11,10 +11,12 @@ import { NewMatchComponent } from '../ui/new-match.component';
 interface NextCard { id: string; icon: string; title: string; text: string; cta: string }
 
 /** Inicio: el equipo actual con su plantel, alineaciones, tácticas y próximo partido */
+import { WhenPipe } from '../core/when';
+
 @Component({
   selector: 'app-team',
   standalone: true,
-  imports: [FormsModule, RouterLink, DatePipe, JerseyComponent, NewMatchComponent],
+  imports: [WhenPipe, FormsModule, RouterLink, DatePipe, JerseyComponent, NewMatchComponent],
   template: `
     <div class="page">
       @if (sq(); as s) {
@@ -55,7 +57,7 @@ interface NextCard { id: string; icon: string; title: string; text: string; cta:
           <a class="match" [routerLink]="['/partido', m.id]">
             <span class="cal">
               @if (m.date) {
-                <b>{{ m.date | date: 'd' : undefined : 'es' }}</b><span>{{ m.date | date: 'MMM' : undefined : 'es' }}</span>
+                <b>{{ m.date | when: 'day' }}</b><span>{{ m.date | when: 'month' }}</span>
               } @else {
                 <b>?</b><span>fecha</span>
               }
@@ -64,7 +66,7 @@ interface NextCard { id: string; icon: string; title: string; text: string; cta:
               <small>Próximo partido</small>
               <strong>{{ m.look?.rival ? 'vs ' + m.look?.rival : m.title || 'Partido' }}</strong>
               <small>
-                @if (m.date) { {{ m.date | date: 'EEEE HH:mm' : undefined : 'es' }} }
+                @if (m.date) { {{ m.date | when: 'long' }} }
                 @if (m.place) { · 📍 {{ m.place }} }
               </small>
               @if (data.newerSource(m)) {
