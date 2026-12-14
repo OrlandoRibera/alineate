@@ -402,3 +402,31 @@ input[type='datetime-local'] { font-size: 14px; padding-inline: 8px; }
 }
 .av-list.clamped li:nth-child(n + 6) { display: none; }
 .link-btn.more { display: block; margin: 0 auto 8px; color: var(--accent); }
+
+/* ===== cabecera: alineación del equipo o partido ===== */
+.ed-head {
+  display: flex; align-items: center; gap: 8px; padding: 0 12px 8px; max-width: 520px; margin: 0 auto;
+  .back { font-size: 30px; line-height: 1; color: var(--text); text-decoration: none; padding: 4px 8px 6px 2px; }
+  .eh-txt { flex: 1; min-width: 0; display: grid;
+    small { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    strong { font-size: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
+  .eh-name { background: transparent; border: 0; border-bottom: 1px dashed rgba(255,255,255,.25); border-radius: 0; padding: 2px 0; font-size: 18px; font-weight: 800; color: var(--text); min-height: 0; }
+  .save-st { font-size: 12px; color: var(--muted); white-space: nowrap; &[data-st='saved'] { color: var(--accent); } &[data-st='error'] { color: #ff8a8a; } }
+}
+.banner {
+  max-width: 520px; margin: 0 auto 10px; padding: 12px; border-radius: 14px; display: grid; gap: 8px;
+  background: rgba(255, 214, 10, .1); border: 1px solid rgba(255, 214, 10, .4); font-size: 14px;
+  .b-btns { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; button.primary { min-height: 40px; padding: 8px 14px; } }
+  margin-left: 12px; margin-right: 12px;
+}
+@media (min-width: 545px) { .banner { margin-left: auto; margin-right: auto; } }
+.rival-in { display: grid; gap: 4px; margin-top: 8px; span { font-size: 12px; color: var(--muted); } }
+.plan-bar { grid-template-columns: repeat(auto-fit, minmax(0, 1fr)) !important; }
+
+.stale-pill {
+  position: fixed; left: 12px; right: 12px; bottom: calc(var(--tabbar) + 78px + env(safe-area-inset-bottom)); z-index: 30;
+  max-width: 496px; margin: 0 auto; display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 14px;
+  border-radius: 14px; background: #2b2a12; border: 1px solid rgba(255, 214, 10, .55); box-shadow: 0 10px 30px rgba(0,0,0,.5);
+  font-size: 13.5px; animation: plan-in .3s ease both;
+  span { flex: 1; } .primary { min-height: 38px; padding: 6px 12px; } .x { background: none; border: 0; color: var(--muted); font-size: 22px; width: 34px; height: 34px; cursor: pointer; }
+}

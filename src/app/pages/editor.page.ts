@@ -5,7 +5,8 @@ import { DataService } from '../core/data.service';
 import { PushService } from '../core/push.service';
 import { FORMATIONS, FORMATS } from '../core/formations';
 import { fillRandom, makeTeam, newLineup } from '../core/lineup';
-import { Availability, ExportTheme, KIT_PRESETS, Kit, Lineup, Look, PATTERNS, POSITIONS, Player, PlayerSnap, Tactic, Team } from '../core/models';
+import { Availability, ExportTheme, KIT_PRESETS, Kit, Lineup, Look, PATTERNS, POSITIONS, Player, PlayerSnap, SquadLineup, Tactic, Team } from '../core/models';
+import { NewMatchComponent } from '../ui/new-match.component';
 import { lineupText } from '../core/share';
 import { suggestedTactics } from '../core/tactics';
 import { errMsg as msg, resizeKit, shareOrDownload, slug, uid } from '../core/utils';
@@ -21,14 +22,39 @@ type Where = { team: number; slot: number; bench: boolean } | null;
 @Component({
   selector: 'app-editor',
   standalone: true,
-  imports: [FormsModule, PitchComponent, JerseyComponent, RouterLink, TacticBoardComponent],
+  imports: [FormsModule, PitchComponent, JerseyComponent, RouterLink, TacticBoardComponent, NewMatchComponent],
   templateUrl: './editor.page.html',
   styleUrl: './editor.page.scss',
 })
 export class EditorPage implements OnInit {
   protected readonly data = inject(DataService);
   private readonly router = inject(Router);
+  /** /partido/:id */
   readonly id = input<string>();
+  /** /equipo/:squadId/alineacion/:lineupId */
+  readonly squadId = input<string>();
+  readonly lineupId = input<string>();
+  /** 'lineup' = alineación guardada en el equipo · 'match' = copia del partido con fecha y asistencia */
+  protected readonly mode = computed<'lineup' | 'match'>(() => (this.lineupId() ? 'lineup' : 'match'));
+  protected readonly squad = computed(() => {
+    const id = this.mode() === 'lineup' ? this.squadId() : this.lineup().squad_id;
+    return this.data.squads().find((s) => s.id === id) ?? null;
+  });
+  protected readonly lineupName = signal('');
+  /** lo que muestra la cancha: en el equipo, el nombre de la alineación hace de título */
+  protected readonly shown = computed<Lineup>(() =>
+    this.mode() === 'lineup' ? { ...this.lineup(), title: this.lineupName() || 'Alineación' } : this.lineup(),
+  );
+  protected readonly matchOpen = signal(false);
+  /** partidos próximos que usan una versión anterior de esta alineación */
+  protected readonly stale = signal<Lineup[]>([]);
+  private readonly keepCopy = signal(false);
+  /** en un partido: la alineación del equipo cambió después de copiarla */
+  protected readonly newer = computed(() => {
+    const l = this.lineup();
+    if (this.mode() !== 'match' || !l.id || this.keepCopy() || !this.data.isUpcoming(l)) return null;
+    return this.data.newerSource(l);
+  });
   /** ?tactic=<id> desde la pantalla de tácticas */
   readonly tactic = input<string>();
   readonly paso = input<string>();
@@ -43,7 +69,9 @@ export class EditorPage implements OnInit {
     { id: 'no', icon: '✕', label: 'No' },
   ];
 
-  protected readonly lineup = signal<Lineup>(this.data.readDraft() ?? newLineup());
+  protected readonly lineup = signal<Lineup>(newLineup());
+  protected readonly saveState = signal<'idle' | 'pending' | 'saving' | 'saved' | 'error'>('idle');
+  protected readonly saveLabel = computed(() => ({ idle: '', pending: '…', saving: 'Guardando…', saved: '✓ Guardado', error: '⚠ Sin guardar' })[this.saveState()]);
   protected readonly availability = signal<Record<string, Availability>>({});
   protected readonly selected = signal<SlotRef | null>(null);
   protected readonly kitOpen = signal<number | null>(null);
@@ -68,8 +96,8 @@ export class EditorPage implements OnInit {
   protected readonly EXPORT_W = 400;
   protected readonly previewK = signal(0.6);
   protected readonly previewH = signal(400);
-  private readonly info = viewChild.required<ElementRef<HTMLElement>>('info');
-  private readonly titleInput = viewChild.required<ElementRef<HTMLInputElement>>('titleInput');
+  private readonly info = viewChild<ElementRef<HTMLElement>>('info');
+  private readonly titleInput = viewChild<ElementRef<HTMLInputElement>>('titleInput');
 
   protected readonly placedCount = computed(() => this.lineup().teams.reduce((n, t) => n + t.slots.filter(Boolean).length, 0));
   protected readonly link = computed(() => (this.lineup().id && this.lineup().shared ? location.origin + '/a/' + this.lineup().id : null));
@@ -98,34 +126,49 @@ export class EditorPage implements OnInit {
   private readonly skipped = signal<Set<string>>(new Set(JSON.parse(sessionStorage.getItem('alineate:skip') ?? '[]')));
   protected readonly avOpen = signal(false);
 
+  /** jugadores del plantel del equipo (si no tiene plantel, todos) */
+  protected readonly pool = computed<Player[]>(() => {
+    const ids = this.squad()?.player_ids ?? [];
+    const all = this.data.players();
+    if (!ids.length) return all;
+    const set = new Set(ids);
+    return all.filter((p) => set.has(p.id));
+  });
+  private readonly hasMatch = signal(false);
+
   protected readonly steps = computed<PlanStep[]>(() => {
     const l = this.lineup();
     const full = l.teams.every((t) => t.slots.every(Boolean));
     const missing = l.teams.reduce((n, t) => n + t.slots.filter((x) => !x).length, 0);
-    const players = this.data.players().length;
-    const list: PlanStep[] = [
-      { id: 'players', label: 'Plantel', done: players >= Math.min(5, l.format) },
+    const players = this.pool().length;
+    if (this.mode() === 'lineup') {
+      return [
+        { id: 'players', label: 'Plantel', done: players >= Math.min(5, l.format) },
+        { id: 'pitch', label: 'Cancha', done: full, missing },
+        { id: 'tactic', label: 'Táctica', done: !!l.tactic },
+        { id: 'match', label: 'Partido', done: this.hasMatch() },
+      ];
+    }
+    return [
       { id: 'pitch', label: 'Cancha', done: full, missing },
       { id: 'info', label: 'Fecha', done: !!(l.date && l.place) },
       { id: 'confirm', label: 'Confirmar', done: !!l.shared },
-      { id: 'tactic', label: 'Táctica', done: !!l.tactic },
     ];
-    return list;
   });
-  protected readonly doneCount = computed(() => this.steps().filter((s) => s.done || this.skipped().has(s.id)).length);
+  protected readonly doneCount = computed(() => this.steps().filter((s) => s.done || this.skipped().has(this.k(s.id))).length);
 
   /** El primer paso pendiente (o el aviso de notificaciones / afiche cuando ya está todo) */
   protected readonly nextStep = computed<NextCard | null>(() => {
-    if (!this.data.loaded()) return null;
+    if (!this.data.loaded() || !this.ready()) return null;
     const sk = this.skipped();
-    const st = this.steps().find((s) => !s.done && !sk.has(s.id));
-    const players = this.data.players().length;
+    const st = this.steps().find((s) => !s.done && !sk.has(this.k(s.id)));
+    const players = this.pool().length;
     const f = this.lineup().format;
     if (st) {
       switch (st.id) {
         case 'players':
-          return players
-            ? { id: st.id, icon: '👥', title: `Te faltan ${Math.max(1, Math.min(5, f) - players)} para armar el equipo`, text: 'Suma al resto de tus amigos: quedan guardados para todos los partidos.', cta: 'Agregar jugadores' }
+          return this.data.players().length
+            ? { id: st.id, icon: '👥', title: players ? `El plantel tiene ${players}: faltan ${Math.max(1, Math.min(5, f) - players)}` : 'Elige el plantel del equipo', text: 'Suma jugadores de tu lista a este equipo.', cta: 'Editar plantel' }
             : { id: st.id, icon: '👋', title: 'Primero, tu plantel', text: 'Agrega a tus amigos con número y foto. Se guardan para siempre.', cta: 'Agregar jugadores', noSkip: true };
         case 'pitch': {
           const used = this.lineup().teams.reduce((n, t) => n + t.slots.filter(Boolean).length + t.bench.length, 0);
@@ -133,9 +176,9 @@ export class EditorPage implements OnInit {
           if (st.missing! > free) {
             const fit = [11, 9, 8, 7, 6, 5].find((x) => players >= x * this.lineup().teams.length);
             if (fit && fit < f) {
-              return { id: 'pitch-small', icon: '🧩', title: `Son ${players}: no alcanzan para un F${f}`, text: `Pasa a F${fit} o suma ${f * this.lineup().teams.length - players} jugadores más.`, cta: `Cambiar a F${fit}`, alt: 'Agregar jugadores' };
+              return { id: 'pitch-small', icon: '🧩', title: `Son ${players}: no alcanzan para un F${f}`, text: `Pasa a F${fit} o suma ${f * this.lineup().teams.length - players} jugadores al plantel.`, cta: `Cambiar a F${fit}`, alt: 'Editar plantel' };
             }
-            return { id: 'pitch-small', icon: '🧩', title: `Te faltan ${st.missing! - free} jugadores`, text: 'Agrégalos en Jugadores y vuelve: quedan guardados para siempre.', cta: 'Agregar jugadores', ctaAlt: true };
+            return { id: 'pitch-small', icon: '🧩', title: `Te faltan ${st.missing! - free} jugadores`, text: 'Súmalos al plantel del equipo y vuelve.', cta: 'Editar plantel', ctaAlt: true };
           }
         }
           return { id: st.id, icon: '🎲', title: st.missing === 1 ? 'Falta 1 en la cancha' : `Faltan ${st.missing} en la cancha`, text: 'Toca cada + para elegir, o sortea y después acomodas arrastrando.', cta: 'Sortear equipo' };
@@ -145,12 +188,15 @@ export class EditorPage implements OnInit {
           return { id: st.id, icon: '🙋', title: '¿Quién viene?', text: 'Manda un link al grupo: cada uno toca su nombre y confirma. Tú lo ves acá al instante.', cta: 'Pedir confirmación' };
         case 'tactic':
           return { id: st.id, icon: '🧠', title: '¿Cómo van a jugar?', text: 'Elige una táctica lista o dibuja una jugada paso a paso y compártela como GIF.', cta: 'Elegir táctica', alt: 'Dibujar jugada' };
+        case 'match':
+          return { id: st.id, icon: '📅', title: '¿Cuándo juegan con esta alineación?', text: 'Crea el partido: tendrá su propia lista de quién viene y su link.', cta: 'Crear partido' };
       }
     }
-    if (this.lineup().shared && this.push.state() === 'off' && !sk.has('push')) {
+    if (this.mode() === 'lineup') return null;
+    if (this.lineup().shared && this.push.state() === 'off' && !sk.has(this.k('push'))) {
       return { id: 'push', icon: '🔔', title: 'Entérate cuando confirmen', text: 'Te llega un aviso al celular cada vez que alguien responde el link.', cta: 'Activar avisos' };
     }
-    if (!sk.has('poster')) {
+    if (!sk.has(this.k('poster'))) {
       return { id: 'poster', icon: '🔥', title: '¡Partido listo!', text: 'Comparte el afiche en el grupo con los colores de tu equipo.', cta: 'Crear afiche', done: true };
     }
     return null;
@@ -159,16 +205,19 @@ export class EditorPage implements OnInit {
   protected async runStep(id: string, alt = false): Promise<void> {
     switch (id) {
       case 'players':
-        this.router.navigateByUrl('/jugadores');
+        this.goRoster();
+        break;
+      case 'match':
+        this.matchOpen.set(true);
         break;
       case 'pitch':
-        if (!this.data.players().length) this.router.navigateByUrl('/jugadores');
+        if (!this.pool().length) this.goRoster();
         else this.randomize();
         break;
       case 'pitch-small': {
         const players = this.data.players().length;
         const fit = [11, 9, 8, 7, 6, 5].find((x) => players >= x * this.lineup().teams.length);
-        if (alt || !fit || fit >= this.lineup().format || this.nextStep()?.ctaAlt) this.router.navigateByUrl('/jugadores');
+        if (alt || !fit || fit >= this.lineup().format || this.nextStep()?.ctaAlt) this.goRoster();
         else {
           this.setFormat(fit);
           if (!this.lineup().teams.every((t) => t.slots.every(Boolean))) this.randomize();
@@ -198,21 +247,28 @@ export class EditorPage implements OnInit {
     }
   }
 
+  /** las sugerencias descartadas son por alineación / partido */
+  private k(id: string): string {
+    return `${this.lineupId() ?? this.id() ?? ''}:${id}`;
+  }
+
   protected skip(id: string): void {
-    const next = new Set(this.skipped()).add(id);
+    const next = new Set(this.skipped()).add(this.k(id));
     this.skipped.set(next);
     sessionStorage.setItem('alineate:skip', JSON.stringify([...next]));
   }
 
-  private clearSkips(): void {
-    this.skipped.set(new Set());
-    sessionStorage.removeItem('alineate:skip');
+
+  /** Plantel: en el equipo se edita desde su página; sin jugadores, en Jugadores */
+  private goRoster(): void {
+    if (!this.data.players().length) this.router.navigateByUrl('/jugadores');
+    else this.router.navigate(['/equipo', this.squad()?.id ?? ''], { queryParams: { plantel: 1 } });
   }
 
   private readonly avail = viewChild<ElementRef<HTMLElement>>('avail');
   private readonly dateInput = viewChild<ElementRef<HTMLInputElement>>('dateInput');
   protected focusDate(): void {
-    this.info().nativeElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    this.info()?.nativeElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
     const l = this.lineup();
     setTimeout(() => {
       const el = l.date ? null : this.dateInput()?.nativeElement;
@@ -232,33 +288,103 @@ export class EditorPage implements OnInit {
     this.data.writeFlag('tip-drag');
   }
 
+  protected readonly ready = signal(false);
+
   async ngOnInit(): Promise<void> {
-    const id = this.id();
-    if (!id && !this.data.readFlag('onboarded')) {
-      this.router.navigateByUrl('/empezar', { replaceUrl: true });
-      return;
-    }
     this.data.listTactics().then((t) => this.myTactics.set(t)).catch(() => null);
-    if (id) {
+    const squads = await this.data.ensureSquads();
+    if (this.mode() === 'lineup') {
+      const sq = squads.find((s) => s.id === this.squadId());
+      const sl = sq?.lineups.find((l) => l.id === this.lineupId());
+      if (!sq || !sl) {
+        this.router.navigateByUrl('/', { replaceUrl: true });
+        return;
+      }
+      this.data.selectSquad(sq.id);
+      this.lineup.set(structuredClone(sl.data));
+      this.lineupName.set(sl.name);
+      this.ready.set(true);
+      this.refreshMatches();
+    } else {
+      const id = this.id();
+      if (!id) {
+        this.router.navigateByUrl('/partidos', { replaceUrl: true });
+        return;
+      }
       this.busy.set('Cargando…');
       try {
         const l = await this.data.getLineup(id);
-        if (l) {
-          this.lineup.set(l);
-          this.data.writeDraft(l);
-        } else this.flash('No encontramos esa alineación');
+        if (l) this.lineup.set(l);
+        else this.flash('No encontramos ese partido');
       } catch (e) {
         this.flash(msg(e));
       } finally {
         this.busy.set(null);
       }
+      this.ready.set(true);
+      await this.loadAvailability();
     }
-    await this.loadAvailability();
     const t = this.tactic();
     if (t) await this.applyTacticById(t);
-    if (this.paso() === 'confirmar') {
-      if (!this.placedCount() && this.data.players().length) this.randomize();
-      setTimeout(() => this.avail()?.nativeElement.scrollIntoView({ behavior: 'smooth', block: 'start' }), 300);
+    if (this.paso() === 'confirmar') setTimeout(() => this.scrollAvail(), 300);
+  }
+
+  /** ¿Hay partidos con esta alineación? ¿Alguno quedó con una versión anterior? */
+  private async refreshMatches(): Promise<void> {
+    const sq = this.squadId();
+    const lid = this.lineupId();
+    if (!sq || !lid) return;
+    try {
+      const all = await this.data.listLineups();
+      this.hasMatch.set(all.some((m) => m.squad_id === sq && m.source?.lineupId === lid && this.data.isUpcoming(m)));
+      this.stale.set(all.filter((m) => m.squad_id === sq && m.source?.lineupId === lid && this.data.isUpcoming(m) && !!this.data.newerSource(m)));
+    } catch {
+      /* sin conexión */
+    }
+  }
+
+  protected scrollAvail(): void {
+    this.avail()?.nativeElement.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  protected setName(v: string): void {
+    this.lineupName.set(v);
+    this.scheduleSave();
+  }
+
+  protected goMatch(m: Lineup): void {
+    this.matchOpen.set(false);
+    this.router.navigate(['/partido', m.id]);
+  }
+
+  /** Partido: reemplaza su copia por la versión actual de la alineación del equipo */
+  protected async updateFromSource(): Promise<void> {
+    const nw = this.newer();
+    if (!nw) return;
+    this.history.update((h) => [...h.slice(-29), this.lineup()]);
+    this.lineup.set(this.data.applySource(this.lineup(), nw.lineup));
+    await this.save(true);
+    this.flash(`Actualizado con «${nw.lineup.name}»`, true);
+  }
+
+  protected skipNewer(): void {
+    this.keepCopy.set(true);
+  }
+
+  /** Alineación del equipo: pasa la versión nueva a los partidos próximos que la usan */
+  protected async updateStale(): Promise<void> {
+    const sq = this.squad();
+    const sl = sq?.lineups.find((l) => l.id === this.lineupId());
+    if (!sl) return;
+    this.busy.set('Actualizando partidos…');
+    try {
+      for (const m of this.stale()) await this.data.saveLineup(this.data.applySource(m, sl));
+      this.flash(this.stale().length === 1 ? 'Partido actualizado ✅' : `${this.stale().length} partidos actualizados ✅`);
+      this.stale.set([]);
+    } catch (e) {
+      this.flash(msg(e));
+    } finally {
+      this.busy.set(null);
     }
   }
 
@@ -282,6 +408,16 @@ export class EditorPage implements OnInit {
     fn(next);
     this.lineup.set(next);
     this.data.writeDraft(next);
+    this.scheduleSave();
+  }
+
+  // ---------- guardado automático ----------
+  private saveTimer: ReturnType<typeof setTimeout> | undefined;
+  private scheduleSave(): void {
+    if (!this.ready()) return;
+    this.saveState.set('pending');
+    clearTimeout(this.saveTimer);
+    this.saveTimer = setTimeout(() => this.save(true), 900);
   }
 
   protected setField<K extends 'title' | 'date' | 'place' | 'display' | 'showTactic'>(k: K, v: Lineup[K]): void {
@@ -294,13 +430,16 @@ export class EditorPage implements OnInit {
     this.lineup.set(h[h.length - 1]);
     this.data.writeDraft(h[h.length - 1]);
     this.history.set(h.slice(0, -1));
+    this.scheduleSave();
     this.selected.set(null);
     this.toast.set(null);
   }
 
   protected focusInfo(): void {
-    this.info().nativeElement.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    setTimeout(() => this.titleInput().nativeElement.focus({ preventScroll: true }), 350);
+    const el = this.info()?.nativeElement;
+    if (!el) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setTimeout(() => this.titleInput()?.nativeElement.focus({ preventScroll: true }), 350);
   }
 
   protected swapSlots(a: SlotRef, b: SlotRef): void {
@@ -393,18 +532,6 @@ export class EditorPage implements OnInit {
     }
   }
 
-  protected reset(): void {
-    this.history.update((h) => [...h.slice(-29), this.lineup()]);
-    this.lineup.set(newLineup());
-    this.availability.set({});
-    this.clearSkips();
-    this.data.writeDraft(this.lineup());
-    this.flash('Alineación nueva', true);
-    scrollTo({ top: 0, behavior: 'smooth' });
-    this.selected.set(null);
-    if (this.id()) this.router.navigateByUrl('/');
-  }
-
   // ---------- selección de jugadores ----------
   protected whereLabel(id: string): string {
     const l = this.lineup();
@@ -416,7 +543,8 @@ export class EditorPage implements OnInit {
 
   protected visiblePlayers(): Player[] {
     const q = this.query.trim().toLowerCase();
-    const list = this.data.players();
+    // sin búsqueda: el plantel del equipo; buscando: cualquiera de tu lista
+    const list = q ? this.data.players() : this.pool();
     if (!q) return list;
     return list.filter((p) => p.name.toLowerCase().includes(q) || (p.nickname ?? '').toLowerCase().includes(q) || String(p.number) === q);
   }
@@ -504,7 +632,7 @@ export class EditorPage implements OnInit {
   protected randomize(): void {
     const av = this.availability();
     // no sortea a quienes dijeron que no vienen
-    const players = this.data.players().filter((p) => av[p.id] !== 'no');
+    const players = this.pool().filter((p) => av[p.id] !== 'no');
     if (!players.length) {
       this.flash('Primero agrega jugadores');
       return;
@@ -570,7 +698,7 @@ export class EditorPage implements OnInit {
       this.myTactics().find((x) => x.id === id) ??
       (await this.data.listTactics().catch(() => [])).find((x) => x.id === id);
     if (t) this.applyTactic(t);
-    this.router.navigate(['/'], { replaceUrl: true });
+    this.router.navigate([], { queryParams: { tactic: null }, queryParamsHandling: 'merge', replaceUrl: true });
   }
 
   protected removeTactic(): void {
@@ -587,19 +715,40 @@ export class EditorPage implements OnInit {
   }
 
   // ---------- guardar / compartir ----------
+  private saving: Promise<boolean> | null = null;
   protected async save(silent = false): Promise<boolean> {
-    this.busy.set('Guardando…');
+    clearTimeout(this.saveTimer);
+    if (this.saving) await this.saving; // no pisar un guardado en curso
+    this.saving = this.doSave(silent);
     try {
-      const saved = await this.data.saveLineup(this.lineup());
-      this.lineup.set(saved);
-      this.data.writeDraft(saved);
-      if (!silent) this.flash('Guardada en Mis partidos ✅');
+      return await this.saving;
+    } finally {
+      this.saving = null;
+    }
+  }
+
+  private async doSave(silent: boolean): Promise<boolean> {
+    this.saveState.set('saving');
+    try {
+      if (this.mode() === 'lineup') {
+        const sq = this.squad();
+        const prev = sq?.lineups.find((l) => l.id === this.lineupId());
+        if (!sq) throw new Error('No encontramos el equipo');
+        await this.data.saveSquadLineup(sq.id, { id: this.lineupId()!, name: this.lineupName(), updated_at: prev?.updated_at ?? '', data: this.lineup() });
+        this.refreshMatches();
+      } else {
+        const saved = await this.data.saveLineup(this.lineup());
+        // conserva lo que se editó mientras se guardaba; solo toma lo que asigna el servidor
+        this.lineup.update((l) => ({ ...l, id: saved.id, shared: saved.shared, created_at: saved.created_at, updated_at: saved.updated_at }));
+        if (!this.id() && saved.id) this.router.navigate(['/partido', saved.id], { replaceUrl: true });
+      }
+      this.saveState.set('saved');
+      if (!silent) this.flash('Guardado ✅');
       return true;
     } catch (e) {
+      this.saveState.set('error');
       this.flash(msg(e));
       return false;
-    } finally {
-      this.busy.set(null);
     }
   }
 

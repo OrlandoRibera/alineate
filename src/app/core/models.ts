@@ -55,6 +55,8 @@ export interface Tactic {
   /** pasos siguientes de la jugada (el paso 1 son positions/extras/shapes) */
   frames?: Frame[];
   builtIn?: boolean;
+  /** equipo al que pertenece */
+  squad_id?: string | null;
   emoji?: string;
   summary?: string;
 }
@@ -132,6 +134,9 @@ export interface Lineup {
   tactic?: TacticSnap | null;
   showTactic?: boolean;
   look?: Look;
+  /** partido: equipo y alineación del equipo de la que se copió */
+  squad_id?: string | null;
+  source?: MatchSource | null;
   shared?: boolean;
   owner_name?: string | null;
   created_at?: string;
@@ -161,3 +166,32 @@ export const KIT_PRESETS: Kit[] = [
   { primary: '#111827', secondary: '#ef4444', pattern: 'hoops', numberColor: '#ffffff', gk: '#a855f7' },
   { primary: '#38bdf8', secondary: '#ffffff', pattern: 'stripes', numberColor: '#0f172a', gk: '#111827' },
 ];
+
+/** De qué alineación del equipo salió la copia del partido */
+export interface MatchSource {
+  lineupId: string;
+  name: string;
+  /** updated_at de esa alineación cuando se copió */
+  at: string;
+}
+
+/** Alineación con nombre guardada en un equipo ("Titular", "Sin arquero"…) */
+export interface SquadLineup {
+  id: string;
+  name: string;
+  updated_at: string;
+  /** formato, formación, titulares, suplentes, táctica… (sin fecha ni lugar) */
+  data: Lineup;
+}
+
+/** Equipo: plantel, camiseta, logo, alineaciones y tácticas. Se reutiliza en muchos partidos. */
+export interface Squad {
+  id: string;
+  name: string;
+  kit: Kit;
+  logo: string | null;
+  player_ids: string[];
+  lineups: SquadLineup[];
+  created_at?: string;
+  updated_at?: string;
+}

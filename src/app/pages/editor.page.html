@@ -1,3 +1,29 @@
+<header class="ed-head">
+  @if (mode() === 'lineup') {
+    <a class="back" routerLink="/" aria-label="Volver al equipo">‹</a>
+    <div class="eh-txt">
+      <small>{{ squad()?.name || 'Equipo' }} · alineación</small>
+      <input class="eh-name" maxlength="40" aria-label="Nombre de la alineación" enterkeyhint="done" [ngModel]="lineupName()" (ngModelChange)="setName($event)" />
+    </div>
+  } @else {
+    <a class="back" routerLink="/partidos" aria-label="Volver a partidos">‹</a>
+    <div class="eh-txt">
+      <small>Partido{{ lineup().source ? ' · copia de «' + lineup().source!.name + '»' : '' }}</small>
+      <strong>{{ lineup().title || 'Partido' }}</strong>
+    </div>
+  }
+  <span class="save-st" [attr.data-st]="saveState()">{{ saveLabel() }}</span>
+</header>
+
+@if (mode() === 'match' && newer(); as nw) {
+  <section class="banner">
+    <span>↻ <b>«{{ nw.lineup.name }}»</b> cambió en el equipo después de crear este partido.</span>
+    <div class="b-btns">
+      <button type="button" class="primary" (click)="updateFromSource()">Usar la versión nueva</button>
+      <button type="button" class="link-btn" (click)="skipNewer()">Mantener esta</button>
+    </div>
+  </section>
+}
 <section class="quickbar">
   <div class="scroller" role="group" aria-label="Jugadores por equipo">
     @for (n of FORMATS; track n) {
@@ -42,7 +68,7 @@
 <section class="board">
   <div class="pitch-wrap">
     <app-pitch
-      [lineup]="lineup()"
+      [lineup]="shown()"
       [editable]="true"
       [selected]="selected()"
       [availability]="availability()"
@@ -75,6 +101,7 @@
 </section>
 
 <!-- Datos del partido -->
+@if (mode() === 'match') {
 <section class="panel" #info>
   <h3>Partido</h3>
   <input #titleInput class="title-input" placeholder="Nombre (ej: Pichanga del jueves)" maxlength="60" enterkeyhint="done"
@@ -89,9 +116,17 @@
       <input placeholder="Lugar" maxlength="40" enterkeyhint="done" [ngModel]="lineup().place" (ngModelChange)="setField('place', $event)" />
     </label>
   </div>
+  @if (lineup().teams.length === 1) {
+    <label class="rival-in">
+      <span>🆚 Rival</span>
+      <input placeholder="Opcional" maxlength="28" enterkeyhint="done" [ngModel]="look().rival ?? ''" (ngModelChange)="setLook({ rival: $event })" />
+    </label>
+  }
 </section>
+}
 
 <!-- ¿Quién viene? -->
+@if (mode() === 'match') {
 <section class="panel avail" #avail>
   <div class="panel-head">
     <h3>¿Quién viene?</h3>
@@ -149,6 +184,7 @@
     <p class="muted small">Tus amigos abren el link, tocan su nombre y responden. Lo ves aquí al instante.</p>
   }
 </section>
+}
 
 <!-- Táctica -->
 <section class="panel tactic">
@@ -280,15 +316,28 @@
   </section>
 }
 
-<div class="links">
-  <button type="button" class="new-btn" (click)="reset()">Empezar una alineación nueva</button>
-  <a class="new-btn" routerLink="/empezar">Ver el paso a paso</a>
-</div>
+
+
+@if (mode() === 'lineup' && stale().length) {
+  <div class="stale-pill" role="status">
+    <span>📅 {{ stale().length === 1 ? 'Un partido próximo tiene' : stale().length + ' partidos próximos tienen' }} la versión anterior</span>
+    <button type="button" class="primary" (click)="updateStale()">Actualizar</button>
+    <button type="button" class="x" (click)="stale.set([])" aria-label="Ahora no">×</button>
+  </div>
+}
 
 <div class="actions">
-  <button type="button" class="ghost" (click)="save()">💾 Guardar</button>
+  @if (mode() === 'lineup') {
+    <button type="button" class="ghost" (click)="matchOpen.set(true)">📅 Partido</button>
+  } @else {
+    <button type="button" class="ghost" (click)="scrollAvail()">🙋 ¿Quién viene?</button>
+  }
   <button type="button" class="primary" (click)="shareOpen.set(true)">📤 Compartir</button>
 </div>
+
+@if (matchOpen() && mode() === 'lineup') {
+  <app-new-match [squad]="squadId() ?? null" [lineup]="lineupId() ?? null" (closed)="matchOpen.set(false)" (created)="goMatch($event)" />
+}
 
 <!-- Compartir / exportar -->
 @if (shareOpen()) {
@@ -303,10 +352,17 @@
         <span class="ico">🖼️</span>
         <span><strong>Imagen</strong><small>Afiche de partido, neón, retro o clásico, con los colores de tu equipo</small></span>
       </button>
-      <button type="button" class="share-opt" (click)="shareLink()">
-        <span class="ico">🔗</span>
-        <span><strong>Link para confirmar</strong><small>Ven la alineación y marcan si van, sin instalar nada</small></span>
-      </button>
+      @if (mode() === 'match') {
+        <button type="button" class="share-opt" (click)="shareLink()">
+          <span class="ico">🔗</span>
+          <span><strong>Link para confirmar</strong><small>Ven la alineación y marcan si van, sin instalar nada</small></span>
+        </button>
+      } @else {
+        <button type="button" class="share-opt" (click)="shareOpen.set(false); matchOpen.set(true)">
+          <span class="ico">📅</span>
+          <span><strong>Crear partido y pedir confirmación</strong><small>El link de confirmación es por partido: cada uno tiene su lista</small></span>
+        </button>
+      }
       <button type="button" class="share-opt" (click)="shareAsText()">
         <span class="ico">💬</span>
         <span><strong>Texto para WhatsApp</strong><small>Lista de titulares y suplentes con quién confirmó</small></span>
@@ -325,7 +381,7 @@
     </div>
     <div class="exp-preview" #expBox [style.height.px]="previewH()">
       <div class="exp-scale" [style.transform]="'scale(' + previewK() + ')'">
-        <app-pitch #exportPitch [lineup]="lineup()" [availability]="availability()" [look]="look()" />
+        <app-pitch #exportPitch [lineup]="shown()" [availability]="availability()" [look]="look()" />
       </div>
     </div>
     <div class="exp-controls">

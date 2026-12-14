@@ -1,6 +1,7 @@
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { AuthService } from './auth.service';
-import { Availability, Lineup, MyProfile, Player, PlayerSnap, Tactic } from './models';
+import { Availability, KIT_PRESETS, Lineup, MyProfile, Player, PlayerSnap, Squad, SquadLineup, Tactic } from './models';
+import { makeTeam } from './lineup';
 import { supabase } from './supabase';
 import { blobToDataUrl, readLocal, uid, writeLocal } from './utils';
 
@@ -10,9 +11,13 @@ interface LineupRow {
   data: Lineup;
   shared: boolean;
   owner_name: string | null;
+  squad_id?: string | null;
   created_at: string;
   updated_at: string;
 }
+
+const LINEUP_COLS = 'id,title,data,shared,owner_name,squad_id,created_at,updated_at';
+const SQUAD_COLS = 'id,name,kit,logo,player_ids,lineups,created_at,updated_at';
 
 export interface SharedLineup {
   lineup: Lineup;
@@ -39,6 +44,17 @@ export class DataService {
   readonly loaded = signal(false);
   readonly playerMap = computed(() => new Map(this.players().map((p) => [p.id, p])));
 
+  // ---------- equipos ----------
+  readonly squads = signal<Squad[]>([]);
+  readonly squadsLoaded = signal(false);
+  private squadsReady: Promise<void> = Promise.resolve();
+  /** equipo que el usuario está usando (se recuerda en este dispositivo) */
+  readonly currentSquadId = signal<string | null>(null);
+  readonly currentSquad = computed(() => {
+    const list = this.squads();
+    return list.find((s) => s.id === this.currentSquadId()) ?? list[0] ?? null;
+  });
+
   constructor() {
     // recarga el plantel cada vez que cambia el usuario
     effect(() => {
@@ -46,7 +62,13 @@ export class DataService {
       untracked(() => {
         this.players.set([]);
         this.loaded.set(false);
-        if (u) this.loadPlayers();
+        this.squads.set([]);
+        this.squadsLoaded.set(false);
+        this.currentSquadId.set(u ? readLocal<string>(this.key('squad')) : null);
+        if (u) {
+          this.loadPlayers();
+          this.squadsReady = this.loadSquads();
+        }
       });
     });
   }
@@ -114,6 +136,148 @@ export class DataService {
     if (!this.sb) writeLocal(this.key('players'), list);
   }
 
+  async loadSquads(): Promise<void> {
+    try {
+      if (!this.sb) {
+        this.squads.set(readLocal<Squad[]>(this.key('squads')) ?? []);
+        return;
+      }
+      const { data, error } = await this.sb.from('squads').select(SQUAD_COLS).order('created_at');
+      if (error) throw error;
+      this.squads.set(((data ?? []) as Squad[]).map(normSquad));
+    } catch (e) {
+      console.error(e);
+    } finally {
+      this.squadsLoaded.set(true);
+    }
+  }
+
+  /** Espera a que estén cargados los equipos */
+  async ensureSquads(): Promise<Squad[]> {
+    await this.squadsReady;
+    return this.squads();
+  }
+
+  selectSquad(id: string): void {
+    this.currentSquadId.set(id);
+    writeLocal(this.key('squad'), id);
+  }
+
+  newSquad(name = 'Mi equipo', playerIds?: string[]): Squad {
+    const used = new Set(this.squads().map((s) => s.kit?.primary));
+    const kit = KIT_PRESETS.find((k) => !used.has(k.primary)) ?? KIT_PRESETS[0];
+    return { id: uid(), name, kit: { ...kit }, logo: null, player_ids: playerIds ?? this.players().map((p) => p.id), lineups: [] };
+  }
+
+  async saveSquad(sq: Squad): Promise<Squad> {
+    const row = { id: sq.id, name: sq.name.trim() || 'Mi equipo', kit: sq.kit, logo: sq.logo ?? null, player_ids: sq.player_ids, lineups: sq.lineups };
+    let saved: Squad = { ...sq, ...row };
+    if (this.sb) {
+      const { data, error } = await this.sb.from('squads').upsert(row).select(SQUAD_COLS).single();
+      if (error) throw error;
+      saved = normSquad(data as Squad);
+    } else {
+      saved = { ...saved, created_at: sq.created_at ?? new Date().toISOString(), updated_at: new Date().toISOString() };
+    }
+    const list = this.squads().some((x) => x.id === saved.id) ? this.squads().map((x) => (x.id === saved.id ? saved : x)) : [...this.squads(), saved];
+    this.squads.set(list);
+    if (!this.sb) writeLocal(this.key('squads'), list);
+    return saved;
+  }
+
+  async deleteSquad(id: string): Promise<void> {
+    if (this.sb) {
+      const { error } = await this.sb.from('squads').delete().eq('id', id);
+      if (error) throw error;
+    }
+    const list = this.squads().filter((s) => s.id !== id);
+    this.squads.set(list);
+    if (!this.sb) writeLocal(this.key('squads'), list);
+    if (this.currentSquadId() === id && list[0]) this.selectSquad(list[0].id);
+  }
+
+  /** Alineación vacía con el nombre y la camiseta del equipo */
+  blankSquadLineup(sq: Squad, name: string, format = 7): SquadLineup {
+    return {
+      id: uid(),
+      name,
+      updated_at: new Date().toISOString(),
+      data: { id: null, title: '', date: '', place: '', format, display: 'kit', teams: [makeTeam(sq.name, sq.kit, format)], snap: {} },
+    };
+  }
+
+  /** Guarda (o crea) una alineación con nombre dentro del equipo */
+  async saveSquadLineup(squadId: string, sl: SquadLineup): Promise<SquadLineup> {
+    const sq = this.squads().find((s) => s.id === squadId);
+    if (!sq) throw new Error('No encontramos el equipo');
+    const data: Lineup = { ...sl.data, id: null, title: '', date: '', place: '', snap: {} };
+    delete data.look;
+    delete data.source;
+    delete data.squad_id;
+    // el equipo principal usa siempre el nombre y la camiseta del equipo
+    if (data.teams[0]) {
+      sq.name = data.teams[0].name?.trim() || sq.name;
+      sq.kit = { ...data.teams[0].kit };
+    }
+    const used = new Set(data.teams.flatMap((t) => [...t.slots, ...t.bench]).filter((x): x is string => !!x));
+    const roster = [...sq.player_ids, ...[...used].filter((id) => !sq.player_ids.includes(id))];
+    const next: SquadLineup = { ...sl, name: sl.name.trim() || 'Alineación', updated_at: new Date().toISOString(), data };
+    const lineups = sq.lineups.some((x) => x.id === sl.id) ? sq.lineups.map((x) => (x.id === sl.id ? next : x)) : [...sq.lineups, next];
+    await this.saveSquad({ ...sq, player_ids: roster, lineups });
+    return next;
+  }
+
+  async deleteSquadLineup(squadId: string, lineupId: string): Promise<void> {
+    const sq = this.squads().find((s) => s.id === squadId);
+    if (!sq) return;
+    await this.saveSquad({ ...sq, lineups: sq.lineups.filter((l) => l.id !== lineupId) });
+  }
+
+  // ---------- partidos ----------
+  /** Crea un partido con una copia de la alineación del equipo */
+  async createMatch(sq: Squad, sl: SquadLineup, info: { date: string; place: string; rival: string }): Promise<Lineup> {
+    const rival = info.rival.trim();
+    const l: Lineup = {
+      ...structuredClone(sl.data),
+      id: null,
+      title: rival ? `${sq.name} vs ${rival}` : sq.name,
+      date: info.date,
+      place: info.place.trim(),
+      snap: {},
+      look: { format: 'post', theme: 'matchday', logo: sq.logo ?? null, rival: rival || null },
+      squad_id: sq.id,
+      source: { lineupId: sl.id, name: sl.name, at: sl.updated_at },
+    };
+    return this.saveLineup(l);
+  }
+
+  /** ¿El partido todavía no se jugó? (sin fecha cuenta como pendiente) */
+  isUpcoming(m: Lineup): boolean {
+    if (!m.date) return true;
+    return new Date(m.date).getTime() > Date.now() - 3 * 3600_000;
+  }
+
+  /** La alineación del equipo de la que salió el partido, si cambió después de copiarla */
+  newerSource(m: Lineup): { squad: Squad; lineup: SquadLineup } | null {
+    if (!m.source || !m.squad_id) return null;
+    const squad = this.squads().find((s) => s.id === m.squad_id);
+    const sl = squad?.lineups.find((x) => x.id === m.source!.lineupId);
+    if (!squad || !sl) return null;
+    return new Date(sl.updated_at).getTime() > new Date(m.source.at).getTime() + 1000 ? { squad, lineup: sl } : null;
+  }
+
+  /** Reemplaza la copia del partido por la versión actual de la alineación (mantiene fecha, lugar, rival y asistencia) */
+  applySource(m: Lineup, sl: SquadLineup): Lineup {
+    const d = structuredClone(sl.data);
+    return { ...m, format: d.format, display: d.display, teams: d.teams, tactic: d.tactic ?? null, showTactic: d.showTactic, source: { lineupId: sl.id, name: sl.name, at: sl.updated_at } };
+  }
+
+  /** Partidos pendientes que usan una versión anterior de esta alineación */
+  async staleMatches(squadId: string, lineupId: string): Promise<Lineup[]> {
+    const all = await this.listLineups();
+    return all.filter((m) => m.squad_id === squadId && m.source?.lineupId === lineupId && this.isUpcoming(m) && !!this.newerSource(m));
+  }
+
   // ---------- archivos ----------
   /** Sube a la carpeta del usuario y devuelve la URL pública */
   async upload(bucket: 'fotos' | 'camisetas', name: string, blob: Blob, type: string): Promise<string> {
@@ -139,13 +303,13 @@ export class DataService {
     }
     const id = l.id ?? uid();
     const data: Lineup = { ...l, id, snap };
-    for (const k of ['created_at', 'updated_at', 'shared', 'owner_name'] as const) delete data[k];
+    for (const k of ['created_at', 'updated_at', 'shared', 'owner_name', 'squad_id'] as const) delete data[k];
 
     if (this.sb) {
       const { data: row, error } = await this.sb
         .from('lineups')
-        .upsert({ id, title: l.title, data, owner_name: this.auth.user()?.name ?? null })
-        .select('id,title,data,shared,owner_name,created_at,updated_at')
+        .upsert({ id, title: l.title, data, owner_name: this.auth.user()?.name ?? null, squad_id: l.squad_id ?? null })
+        .select(LINEUP_COLS)
         .single();
       if (error) throw error;
       return fromRow(row as LineupRow);
@@ -153,7 +317,7 @@ export class DataService {
     const all = this.localLineups();
     const prev = all.find((x) => x.id === id);
     const now = new Date().toISOString();
-    const saved: Lineup = { ...data, shared: prev?.shared ?? false, created_at: prev?.created_at ?? now, updated_at: now };
+    const saved: Lineup = { ...data, squad_id: l.squad_id ?? null, shared: prev?.shared ?? false, created_at: prev?.created_at ?? now, updated_at: now };
     writeLocal(this.key('lineups'), [saved, ...all.filter((x) => x.id !== id)]);
     return saved;
   }
@@ -162,7 +326,7 @@ export class DataService {
     if (this.sb) {
       const { data, error } = await this.sb
         .from('lineups')
-        .select('id,title,data,shared,owner_name,created_at,updated_at')
+        .select(LINEUP_COLS)
         .eq('id', id)
         .maybeSingle();
       if (error) throw error;
@@ -175,7 +339,7 @@ export class DataService {
     if (this.sb) {
       const { data, error } = await this.sb
         .from('lineups')
-        .select('id,title,data,shared,owner_name,created_at,updated_at')
+        .select(LINEUP_COLS)
         .order('updated_at', { ascending: false })
         .limit(200);
       if (error) throw error;
@@ -327,7 +491,7 @@ export class DataService {
     if (this.sb) {
       const { data, error } = await this.sb
         .from('tactics')
-        .select('id,name,format,formation,notes,shapes,positions,extras,frames')
+        .select('id,name,format,formation,notes,shapes,positions,extras,frames,squad_id')
         .order('updated_at', { ascending: false });
       if (error) throw error;
       return (data ?? []) as Tactic[];
@@ -346,6 +510,7 @@ export class DataService {
       positions: t.positions ?? null,
       extras: t.extras ?? [],
       frames: t.frames ?? [],
+      squad_id: t.squad_id ?? this.currentSquad()?.id ?? null,
     };
     if (this.sb) {
       const { error } = await this.sb.from('tactics').upsert(row);
@@ -404,9 +569,14 @@ export class DataService {
   }
 }
 
+function normSquad(s: Squad): Squad {
+  return { ...s, kit: s.kit && 'primary' in s.kit ? s.kit : { ...KIT_PRESETS[0] }, player_ids: s.player_ids ?? [], lineups: s.lineups ?? [] };
+}
+
 function fromRow(r: LineupRow): Lineup {
   return {
     ...r.data,
+    squad_id: r.squad_id ?? null,
     id: r.id,
     title: r.title,
     shared: r.shared,

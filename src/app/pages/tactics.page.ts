@@ -13,7 +13,14 @@ import { TacticBoardComponent } from '../ui/tactic-board.component';
   template: `
     <div class="page">
       <h1>Tácticas</h1>
-      <p class="sub">Elige una sugerida o dibuja la tuya. Después la aplicas a tu alineación.</p>
+      @if (data.squads().length > 1) {
+        <div class="chips sq">
+          @for (x of data.squads(); track x.id) {
+            <button type="button" class="chip sm" [class.on]="x.id === data.currentSquad()?.id" (click)="data.selectSquad(x.id)">{{ x.name }}</button>
+          }
+        </div>
+      }
+      <p class="sub">Las tácticas se guardan en <b>{{ data.currentSquad()?.name || 'tu equipo' }}</b>. Elige una sugerida o dibuja la tuya.</p>
 
       <div class="chips fmt">
         @for (n of FORMATS; track n) {
@@ -22,7 +29,7 @@ import { TacticBoardComponent } from '../ui/tactic-board.component';
       </div>
 
       @if (mine().length) {
-        <h2>Mis tácticas</h2>
+        <h2>Del equipo</h2>
         <div class="grid">
           @for (t of mine(); track t.id) {
             <a class="card" [routerLink]="['/tacticas', t.id]">
@@ -57,19 +64,23 @@ import { TacticBoardComponent } from '../ui/tactic-board.component';
     .card app-tactic-board { margin-bottom: 4px; }
     .card strong { font-size: 14px; }
     .card small { color: var(--muted); font-size: 12px; line-height: 1.3; }
+    .sq { margin-bottom: 8px; }
     .fab { text-decoration: none; display: grid; place-items: center; }
   `,
 })
 export class TacticsPage implements OnInit {
-  private readonly data = inject(DataService);
+  protected readonly data = inject(DataService);
   protected readonly FORMATS = FORMATS;
-  protected readonly format = signal((this.data.readDraft()?.format as number) ?? 7);
-  protected readonly mine = signal<Tactic[]>([]);
+  protected readonly format = signal(this.data.currentSquad()?.lineups[0]?.data.format ?? 7);
+  private readonly all = signal<Tactic[]>([]);
+  /** tácticas del equipo actual (las sin equipo se muestran en todos) */
+  protected readonly mine = computed(() => this.all().filter((t) => !t.squad_id || t.squad_id === this.data.currentSquad()?.id));
   protected readonly suggested = computed(() => suggestedTactics(this.format()));
 
   async ngOnInit(): Promise<void> {
     try {
-      this.mine.set(await this.data.listTactics());
+      await this.data.ensureSquads();
+      this.all.set(await this.data.listTactics());
     } catch {
       /* sin conexión */
     }

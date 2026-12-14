@@ -32,9 +32,13 @@ import { PushService } from './core/push.service';
 
     @if (showChrome()) {
       <nav class="tabs" aria-label="Secciones">
-        <a routerLink="/" routerLinkActive="on" [routerLinkActiveOptions]="{ exact: true }">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M4 12h16M9 3v4h6V3M9 21v-4h6v4" /><circle cx="12" cy="12" r="2.2" /></svg>
-          <span>Alinear</span>
+        <a routerLink="/" routerLinkActive="on" [class.on]="inTeam()" [routerLinkActiveOptions]="{ exact: true }">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3l-5 3 2 4 2-1v12h10V9l2 1 2-4-5-3c-.5 1.7-2 3-4 3S8.5 4.7 8 3z" /></svg>
+          <span>Equipo</span>
+        </a>
+        <a routerLink="/partidos" routerLinkActive="on" [class.on]="inMatch()">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /><circle cx="12" cy="15.5" r="2" /></svg>
+          <span>Partidos</span>
         </a>
         <a routerLink="/jugadores" routerLinkActive="on">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2" /><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6" /><circle cx="17" cy="9" r="2.5" /><path d="M16 14.2c2.8.3 5 2.6 5 5.8" /></svg>
@@ -43,10 +47,6 @@ import { PushService } from './core/push.service';
         <a routerLink="/tacticas" routerLinkActive="on">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M7 15l3-3 2 2 4-5" /><path d="M14 9h2v2" /><circle cx="7" cy="8" r="1" /></svg>
           <span>Tácticas</span>
-        </a>
-        <a routerLink="/guardadas" routerLinkActive="on">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z" /></svg>
-          <span>Mis partidos</span>
         </a>
       </nav>
     }
@@ -121,6 +121,14 @@ export class AppComponent {
     ),
     { initialValue: '/' },
   );
+
+  protected inTeam(): boolean {
+    return this.url().startsWith('/equipo');
+  }
+
+  protected inMatch(): boolean {
+    return this.url().startsWith('/partido');
+  }
 
   /** Sin barra de navegación en el login ni en un link compartido visto por alguien sin sesión */
   protected showChrome(): boolean {

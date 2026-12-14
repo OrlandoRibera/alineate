@@ -89,7 +89,7 @@ export class TacticEditPage implements OnInit, OnDestroy {
 
   async ngOnInit(): Promise<void> {
     const id = this.id();
-    const fmt = Number(this.format()) || this.data.readDraft()?.format || 7;
+    const fmt = Number(this.format()) || this.data.currentSquad()?.lineups[0]?.data.format || 7;
     if (id === 'nueva') {
       this.t.set({ id: uid(), name: '', format: fmt, formation: FORMATIONS[fmt][0], notes: '', shapes: [], positions: null, extras: [], frames: [] });
       return;
@@ -381,7 +381,11 @@ export class TacticEditPage implements OnInit, OnDestroy {
     if (!t) return;
     if (!t.builtIn && !(await this.save())) return;
     this.leaveFull();
-    this.router.navigate(['/'], { queryParams: { tactic: t.id } });
+    // se aplica en una alineación del equipo actual (la primera); si no hay, al inicio del equipo
+    const sq = this.data.currentSquad();
+    const sl = sq?.lineups[0];
+    if (sq && sl) this.router.navigate(['/equipo', sq.id, 'alineacion', sl.id], { queryParams: { tactic: t.id } });
+    else this.router.navigateByUrl('/');
   }
 
   protected async remove(): Promise<void> {

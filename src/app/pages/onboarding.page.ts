@@ -277,21 +277,29 @@ export class OnboardingPage {
     }
   }
 
-  protected finish(random: boolean): void {
+  /** Crea el equipo con su plantel y la alineación "Titular", y abre el editor */
+  protected async finish(random: boolean): Promise<void> {
     const l: Lineup = newLineup();
     const f = this.format();
-    const name = this.teamName.trim();
+    const name = this.teamName.trim() || 'Mi equipo';
     l.format = f;
-    l.title = name;
-    l.teams = [makeTeam(name || (this.teams() === 2 ? 'Equipo A' : 'Mi equipo'), this.kit(), f, this.formation())];
+    l.teams = [makeTeam(this.teams() === 2 && !this.teamName.trim() ? 'Equipo A' : name, this.kit(), f, this.formation())];
     if (this.teams() === 2) {
       const other = KIT_PRESETS.find((k) => k !== this.kit()) ?? KIT_PRESETS[1];
       l.teams.push(makeTeam('Equipo B', other, f, this.formation()));
     }
     if (random) fillRandom(l, this.data.players());
-    this.data.writeDraft(l);
-    this.data.writeFlag('onboarded');
-    this.router.navigateByUrl('/');
+    try {
+      await this.data.ensureSquads();
+      const sq = await this.data.saveSquad({ ...this.data.newSquad(name), kit: { ...this.kit() } });
+      const sl = { ...this.data.blankSquadLineup(sq, 'Titular', f), data: l };
+      await this.data.saveSquadLineup(sq.id, sl);
+      this.data.selectSquad(sq.id);
+      this.data.writeFlag('onboarded');
+      this.router.navigate(['/equipo', sq.id, 'alineacion', sl.id]);
+    } catch (e) {
+      this.flash(errMsg(e));
+    }
   }
 
   protected exit(): void {
