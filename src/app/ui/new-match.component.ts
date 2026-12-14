@@ -18,10 +18,10 @@ import { joinWhen } from '../core/when';
         <button type="button" class="x" (click)="closed.emit()" aria-label="Cerrar">×</button>
       </div>
 
-      @if (data.squads().length > 1) {
+      @if (editable().length > 1) {
         <p class="lbl">Equipo</p>
         <div class="chips">
-          @for (s of data.squads(); track s.id) {
+          @for (s of editable(); track s.id) {
             <button type="button" class="chip" [class.on]="squad()?.id === s.id" (click)="pickSquad(s)">{{ s.name }}</button>
           }
         </div>
@@ -74,9 +74,11 @@ export class NewMatchComponent {
   readonly created = output<Lineup>();
 
   private readonly pickedSquad = signal<string | null>(null);
+  /** equipos donde puedo crear partidos (dueño o capitán) */
+  protected readonly editable = computed(() => this.data.squads().filter((s) => this.data.canEdit(s)));
   protected readonly squad = computed<Squad | null>(() => {
     const id = this.pickedSquad() ?? this.initialSquad() ?? this.data.currentSquad()?.id;
-    return this.data.squads().find((s) => s.id === id) ?? this.data.squads()[0] ?? null;
+    return this.editable().find((s) => s.id === id) ?? this.editable()[0] ?? null;
   });
   protected readonly pickedLineup = signal<string | null>(null);
   protected readonly lineupId = computed(() => {

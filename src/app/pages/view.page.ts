@@ -210,6 +210,7 @@ export class ViewPage implements OnInit {
       this.myId.set(playerId);
       this.me.set(playerId);
       writeLocal('me:' + this.id(), playerId);
+      this.data.loadSquads(); // si es partido de un equipo donde soy miembro, queda como mi jugador
       this.flash('¡Listo! Ahora puedes poner tu foto en Mi perfil 🙌');
     } catch (e) {
       this.flash(errMsg(e));

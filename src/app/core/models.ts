@@ -192,6 +192,37 @@ export interface Squad {
   logo: string | null;
   player_ids: string[];
   lineups: SquadLineup[];
+  owner_id?: string;
+  invite_code?: string | null;
+  /** mi rol en este equipo */
+  role?: SquadRole;
+  /** nombre del dueño (si no soy yo) */
+  owner_name?: string;
+  /** mi jugador en el plantel (si me vinculé) */
+  my_player_id?: string | null;
   created_at?: string;
   updated_at?: string;
+}
+
+export type SquadRole = 'owner' | 'captain' | 'player';
+
+export interface SquadMember {
+  user_id: string;
+  name: string;
+  avatar: string | null;
+  role: SquadRole;
+  player_id: string | null;
+  joined_at: string;
+}
+
+/** Lo que ve quien abre una invitación */
+export interface SquadPreview {
+  id: string;
+  name: string;
+  kit: Kit;
+  logo: string | null;
+  owner_name: string;
+  members: number;
+  role: SquadRole | null;
+  players: { id: string; name: string; nickname: string | null; number: number; photo: string | null; taken: boolean; me: boolean }[];
 }

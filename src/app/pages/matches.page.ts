@@ -36,7 +36,7 @@ import { WhenPipe } from '../core/when';
           <ul>
             @for (m of upcoming(); track m.id) {
               <li>
-                <a [routerLink]="['/partido', m.id]" class="info">
+                <a [routerLink]="link(m)" class="info">
                   <span class="cal">
                     @if (m.date) {
                       <b>{{ m.date | when: 'day' }}</b><span>{{ m.date | when: 'month' }}</span>
@@ -56,7 +56,9 @@ import { WhenPipe } from '../core/when';
                     </span>
                   </span>
                 </a>
-                <button type="button" class="ghost danger" (click)="remove(m)" aria-label="Eliminar partido">🗑</button>
+                @if (mine(m)) {
+                  <button type="button" class="ghost danger" (click)="remove(m)" aria-label="Eliminar partido">🗑</button>
+                }
               </li>
             }
           </ul>
@@ -66,7 +68,7 @@ import { WhenPipe } from '../core/when';
           <ul class="past">
             @for (m of past(); track m.id) {
               <li>
-                <a [routerLink]="['/partido', m.id]" class="info">
+                <a [routerLink]="link(m)" class="info">
                   <span class="cal dim">
                     <b>{{ m.date | when: 'day' }}</b><span>{{ m.date | when: 'month' }}</span>
                   </span>
@@ -75,7 +77,9 @@ import { WhenPipe } from '../core/when';
                     <small>{{ squadName(m) }} · {{ m.source?.name || 'F' + m.format }}</small>
                   </span>
                 </a>
-                <button type="button" class="ghost danger" (click)="remove(m)" aria-label="Eliminar partido">🗑</button>
+                @if (mine(m)) {
+                  <button type="button" class="ghost danger" (click)="remove(m)" aria-label="Eliminar partido">🗑</button>
+                }
               </li>
             }
           </ul>
@@ -91,7 +95,9 @@ import { WhenPipe } from '../core/when';
       }
     </div>
 
-    <button type="button" class="fab" (click)="open.set(true)">+ Partido</button>
+    @if (canCreate()) {
+      <button type="button" class="fab" (click)="open.set(true)">+ Partido</button>
+    }
     @if (open()) {
       <app-new-match (closed)="open.set(false)" (created)="go($event)" />
     }
@@ -125,6 +131,7 @@ export class MatchesPage implements OnInit {
   protected readonly claiming = signal(false);
   protected readonly open = signal(false);
 
+  protected readonly canCreate = computed(() => !this.data.squadsLoaded() || !this.data.squads().length || this.data.squads().some((s) => this.data.canEdit(s)));
   protected readonly upcoming = computed(() =>
     (this.list() ?? []).filter((m) => this.data.isUpcoming(m)).sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999')),
   );
@@ -145,6 +152,17 @@ export class MatchesPage implements OnInit {
       this.error.set(errMsg(e));
       this.list.set([]);
     }
+  }
+
+  /** Los jugadores ven el partido en la vista para confirmar */
+  protected link(m: Lineup): string[] {
+    const sq = this.data.squads().find((s) => s.id === m.squad_id);
+    return sq && !this.data.canEdit(sq) ? ['/a', m.id!] : ['/partido', m.id!];
+  }
+
+  protected mine(m: Lineup): boolean {
+    const sq = this.data.squads().find((s) => s.id === m.squad_id);
+    return !sq || (sq.role ?? 'owner') === 'owner';
   }
 
   protected squadName(m: Lineup): string {

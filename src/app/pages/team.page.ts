@@ -3,7 +3,8 @@ import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { DataService } from '../core/data.service';
-import { KIT_PRESETS, Kit, Lineup, Squad, SquadLineup } from '../core/models';
+import { Availability, KIT_PRESETS, Kit, Lineup, Squad, SquadLineup, SquadMember, SquadRole } from '../core/models';
+import { effect, untracked } from '@angular/core';
 import { errMsg, resizeKit, uid } from '../core/utils';
 import { JerseyComponent } from '../ui/jersey.component';
 import { NewMatchComponent } from '../ui/new-match.component';
@@ -25,6 +26,7 @@ import { WhenPipe } from '../core/when';
           @for (x of data.squads(); track x.id) {
             <button type="button" role="tab" class="chip" [class.on]="x.id === s.id" [attr.aria-selected]="x.id === s.id" (click)="data.selectSquad(x.id)">
               <span class="dot" [style.background]="x.kit.primary"></span>{{ x.name }}
+              @if (x.role === 'captain') { <small class="rb">C</small> } @else if (x.role === 'player') { <small class="rb">👤</small> }
             </button>
           }
           <button type="button" class="chip add" (click)="createSquad()">+ Equipo</button>
@@ -35,9 +37,18 @@ import { WhenPipe } from '../core/when';
           <app-jersey class="kit" [kit]="s.kit" [number]="10" />
           <div class="who">
             <h1>{{ s.name }}</h1>
-            <small>{{ roster().length }} jugadores · {{ s.lineups.length }} {{ s.lineups.length === 1 ? 'alineación' : 'alineaciones' }}</small>
+            <small>
+              @if (role() !== 'owner') { de {{ s.owner_name }} · {{ role() === 'captain' ? 'eres capitán' : 'eres jugador' }} } @else {
+                {{ roster().length }} jugadores · {{ s.lineups.length }} {{ s.lineups.length === 1 ? 'alineación' : 'alineaciones' }}
+              }
+            </small>
           </div>
-          <button type="button" class="ghost edit" (click)="openEdit()" aria-label="Editar equipo">✏️</button>
+          @if (role() !== 'player') {
+            <button type="button" class="ghost invite" (click)="invite()">🤝 Invitar</button>
+          }
+          @if (role() === 'owner') {
+            <button type="button" class="ghost edit" (click)="openEdit()" aria-label="Editar equipo">✏️</button>
+          }
         </section>
 
         <!-- siguiente paso -->
@@ -54,7 +65,7 @@ import { WhenPipe } from '../core/when';
 
         <!-- próximo partido -->
         @if (upcoming(); as m) {
-          <a class="match" [routerLink]="['/partido', m.id]">
+          <a class="match" [routerLink]="role() === 'player' ? ['/a', m.id] : ['/partido', m.id]">
             <span class="cal">
               @if (m.date) {
                 <b>{{ m.date | when: 'day' }}</b><span>{{ m.date | when: 'month' }}</span>
@@ -69,21 +80,35 @@ import { WhenPipe } from '../core/when';
                 @if (m.date) { {{ m.date | when: 'long' }} }
                 @if (m.place) { · 📍 {{ m.place }} }
               </small>
-              @if (data.newerSource(m)) {
+              @if (role() !== 'player' && data.newerSource(m)) {
                 <span class="warn">↻ Hay una versión nueva de "{{ m.source?.name }}"</span>
               }
             </span>
             <span class="go">›</span>
           </a>
+          @if (role() !== 'owner') {
+            <div class="rsvp">
+              @if (myInMatch()) {
+                <span class="q">¿Vas?</span>
+                @for (a of AV; track a.id) {
+                  <button type="button" [class]="'avb ' + a.id" [class.on]="myAv() === a.id" (click)="setMyAv(a.id)">{{ a.icon }} {{ a.label }}</button>
+                }
+              } @else {
+                <a class="q link" [routerLink]="['/a', m.id]">{{ s.my_player_id ? 'No estás en la convocatoria · ver partido' : '¿Cuál eres tú? Elígelo para confirmar ›' }}</a>
+              }
+            </div>
+          }
         }
 
         <!-- alineaciones -->
         <section class="block">
-          <div class="bh"><h2>Alineaciones</h2><button type="button" class="link-btn" (click)="newLineup()">+ Nueva</button></div>
+          <div class="bh"><h2>Alineaciones</h2>
+            @if (role() !== 'player') { <button type="button" class="link-btn" (click)="newLineup()">+ Nueva</button> }
+          </div>
           <ul class="lineups">
             @for (l of s.lineups; track l.id) {
               <li>
-                <a class="li" [routerLink]="['/equipo', s.id, 'alineacion', l.id]">
+                <a class="li" [routerLink]="role() === 'player' ? null : ['/equipo', s.id, 'alineacion', l.id]">
                   <span class="mini" aria-hidden="true">
                     @for (p of dots(l); track $index) {
                       <i [style.left.%]="p.x" [style.top.%]="p.y" [class.e]="!p.on"></i>
@@ -97,7 +122,9 @@ import { WhenPipe } from '../core/when';
                     }
                   </span>
                 </a>
-                <button type="button" class="ghost more" (click)="menuFor.set(l.id)" [attr.aria-label]="'Opciones de ' + l.name">⋯</button>
+                @if (role() !== 'player') {
+                  <button type="button" class="ghost more" (click)="menuFor.set(l.id)" [attr.aria-label]="'Opciones de ' + l.name">⋯</button>
+                }
               </li>
             } @empty {
               <li class="empty">Todavía no hay alineaciones. Guarda varias: "Titular", "Sin arquero"…</li>
@@ -107,8 +134,10 @@ import { WhenPipe } from '../core/when';
 
         <!-- plantel -->
         <section class="block">
-          <div class="bh"><h2>Plantel</h2><button type="button" class="link-btn" (click)="rosterOpen.set(true)">Editar</button></div>
-          <button type="button" class="roster" (click)="rosterOpen.set(true)">
+          <div class="bh"><h2>Plantel</h2>
+            @if (role() === 'owner') { <button type="button" class="link-btn" (click)="rosterOpen.set(true)">Editar</button> }
+          </div>
+          <button type="button" class="roster" (click)="role() === 'owner' && rosterOpen.set(true)">
             @for (p of roster().slice(0, 9); track p.id) {
               @if (p.photo) {
                 <img [src]="p.photo" alt="" />
@@ -125,11 +154,40 @@ import { WhenPipe } from '../core/when';
           </button>
         </section>
 
+        <!-- miembros -->
+        <section class="block">
+          <div class="bh"><h2>Miembros</h2>
+            @if (role() !== 'player') { <button type="button" class="link-btn" (click)="invite()">+ Invitar</button> }
+          </div>
+          <ul class="members">
+            @for (u of members(); track u.user_id) {
+              <li>
+                <button type="button" class="mem" (click)="role() === 'owner' && u.role !== 'owner' && memberFor.set(u)">
+                  @if (u.avatar) { <img [src]="u.avatar" alt="" referrerpolicy="no-referrer" /> } @else { <span class="av">{{ u.name[0] }}</span> }
+                  <span class="mn">
+                    <strong>{{ u.name }}</strong>
+                    <small>{{ playerName(u.player_id) || 'Sin jugador elegido' }}</small>
+                  </span>
+                  <span class="badge" [attr.data-r]="u.role">{{ ROLE[u.role] }}</span>
+                </button>
+              </li>
+            } @empty {
+              <li class="none">{{ data.online ? 'Cargando…' : 'Los miembros funcionan con la cuenta conectada.' }}</li>
+            }
+          </ul>
+          @if (members().length === 1 && role() === 'owner') {
+            <p class="hint">Invita a tus amigos: con el link se unen, eligen quién son en el plantel y les avisamos de cada partido.</p>
+          }
+        </section>
+
         <!-- tácticas -->
         <a class="block row-link" routerLink="/tacticas">
           <span>🧠 <b>Tácticas del equipo</b><small>{{ tacticCount() }} guardadas · jugadas animadas para compartir</small></span>
           <span class="go">›</span>
         </a>
+        @if (role() !== 'owner') {
+          <button type="button" class="leave" (click)="leave()">Salir de {{ s.name }}</button>
+        }
       } @else if (data.squadsLoaded()) {
         <p class="sub">Creando tu equipo…</p>
       } @else {
@@ -137,8 +195,36 @@ import { WhenPipe } from '../core/when';
       }
     </div>
 
-    @if (sq(); as s) {
+    @if (sq() && role() !== 'player') {
       <button type="button" class="fab" (click)="matchOpen.set(true)">+ Partido</button>
+    }
+
+    <!-- miembro: rol y quitar -->
+    @if (memberFor(); as u) {
+      <div class="sheet-backdrop" (click)="memberFor.set(null)"></div>
+      <div class="sheet opts" role="dialog" aria-label="Opciones del miembro">
+        <div class="sheet-head"><strong>{{ u.name }}</strong><button type="button" class="x" (click)="memberFor.set(null)" aria-label="Cerrar">×</button></div>
+        @if (u.role === 'player') {
+          <button type="button" class="ghost row" (click)="setRole(u, 'captain')">⭐ Hacer capitán <small>· edita alineaciones y crea partidos</small></button>
+        } @else {
+          <button type="button" class="ghost row" (click)="setRole(u, 'player')">Quitar capitán</button>
+        }
+        <button type="button" class="ghost row danger" (click)="removeMember(u)">Quitar del equipo</button>
+      </div>
+    }
+
+    <!-- invitar -->
+    @if (inviteOpen() && sq(); as s) {
+      <div class="sheet-backdrop" (click)="inviteOpen.set(false)"></div>
+      <div class="sheet inv" role="dialog" aria-label="Invitar al equipo">
+        <div class="sheet-head"><strong>Invitar a {{ s.name }}</strong><button type="button" class="x" (click)="inviteOpen.set(false)" aria-label="Cerrar">×</button></div>
+        <p class="hint">Quien abra el link entra con Google, elige quién es del plantel y queda en el equipo. Le avisamos de cada partido nuevo.</p>
+        <div class="link-box">{{ data.inviteUrl(s) }}</div>
+        <button type="button" class="primary wide" (click)="shareInvite()">📤 Compartir link</button>
+        @if (role() === 'owner') {
+          <button type="button" class="link-btn" (click)="newInvite()">Cambiar el link (el anterior deja de servir)</button>
+        }
+      </div>
     }
 
     <!-- opciones de una alineación -->
@@ -272,6 +358,24 @@ import { WhenPipe } from '../core/when';
     .row-link { display: flex; align-items: center; justify-content: space-between; padding: 14px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); color: var(--text); text-decoration: none;
       > span:first-child { display: grid; } small { color: var(--muted); font-size: 12px; } }
     .fab { text-decoration: none; }
+    .rb { margin-left: 5px; font-size: 10px; font-weight: 900; color: var(--accent); }
+    .hero .invite { padding: 9px 12px; white-space: nowrap; }
+    .rsvp { display: flex; align-items: center; gap: 6px; margin: -6px 0 14px; padding: 10px 12px; border-radius: 0 0 16px 16px; background: rgba(255,255,255,.04); border: 1px solid var(--line); border-top: 0;
+      .q { font-weight: 800; margin-right: auto; font-size: 14px; } .link { color: var(--accent); text-decoration: none; font-weight: 700; }
+      .avb { min-height: 38px; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--line); background: rgba(255,255,255,.05); color: var(--text); font-weight: 700; font-size: 13px; cursor: pointer; }
+      .avb.si.on { background: #22c55e; border-color: #22c55e; color: #052e14; } .avb.duda.on { background: #facc15; border-color: #facc15; color: #2b2300; } .avb.no.on { background: #ef4444; border-color: #ef4444; color: #fff; } }
+    .match:has(+ .rsvp) { border-radius: 16px 16px 0 0; margin-bottom: 6px; }
+    .members { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px;
+      .mem { width: 100%; display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); color: var(--text); text-align: left; cursor: pointer; }
+      img, .av { width: 34px; height: 34px; border-radius: 50%; object-fit: cover; flex: none; } .av { display: grid; place-items: center; background: #24553a; font-weight: 800; }
+      .mn { flex: 1; min-width: 0; display: grid; strong { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } small { color: var(--muted); font-size: 12px; } }
+      .badge { font-size: 11px; font-weight: 800; padding: 3px 8px; border-radius: 999px; background: rgba(255,255,255,.08); color: var(--muted); }
+      .badge[data-r='owner'] { background: var(--accent); color: #0c1f14; } .badge[data-r='captain'] { background: rgba(198,241,53,.18); color: var(--accent); }
+      .none { color: var(--muted); font-size: 13px; padding: 6px; } }
+    .hint { color: var(--muted); font-size: 13px; line-height: 1.4; margin: 8px 0 0; }
+    .inv { display: grid; gap: 10px; .hint { margin: 0; } }
+    .link-box { padding: 12px; border-radius: 12px; background: rgba(255,255,255,.05); border: 1px dashed var(--line); font-size: 13px; word-break: break-all; user-select: all; }
+    .leave { display: block; margin: 18px auto 0; background: none; border: 0; color: #ff8a8a; font: inherit; font-size: 14px; text-decoration: underline; cursor: pointer; }
     .opts { display: grid; gap: 8px; }
     .row { width: 100%; text-align: left; justify-content: flex-start; }
     .roster-sheet { display: grid; gap: 10px; max-height: 85dvh; }
@@ -317,12 +421,151 @@ export class TeamPage implements OnInit {
   protected readonly busy = signal<string | null>(null);
   protected readonly toast = signal<string | null>(null);
 
-  protected readonly roster = computed(() => {
-    const s = this.sq();
-    if (!s) return [];
-    const ids = new Set(s.player_ids);
-    return this.data.players().filter((p) => ids.has(p.id));
+  protected readonly roster = computed(() => this.data.rosterOf(this.sq()));
+  protected readonly role = computed<SquadRole>(() => this.sq()?.role ?? 'owner');
+  protected readonly ROLE: Record<SquadRole, string> = { owner: 'Dueño', captain: 'Capitán', player: 'Jugador' };
+  protected readonly AV: { id: Availability; icon: string; label: string }[] = [
+    { id: 'si', icon: '✓', label: 'Voy' },
+    { id: 'duda', icon: '?', label: 'Duda' },
+    { id: 'no', icon: '✕', label: 'No' },
+  ];
+  protected readonly members = signal<SquadMember[]>([]);
+  protected readonly memberFor = signal<SquadMember | null>(null);
+  protected readonly inviteOpen = signal(false);
+  private readonly matchAv = signal<Record<string, Availability>>({});
+
+  /** ¿Mi jugador está convocado en el próximo partido? */
+  protected readonly myInMatch = computed(() => {
+    const m = this.upcoming();
+    const me = this.sq()?.my_player_id;
+    return !!m && !!me && m.teams.some((t) => t.slots.includes(me) || t.bench.includes(me));
   });
+  protected readonly myAv = computed(() => {
+    const me = this.sq()?.my_player_id;
+    return me ? (this.matchAv()[me] ?? null) : null;
+  });
+
+  constructor() {
+    // miembros del equipo elegido
+    effect(() => {
+      const id = this.sq()?.id;
+      untracked(() => {
+        this.members.set([]);
+        if (id && this.data.online) this.data.squadMembers(id).then((m) => this.members.set(m)).catch(() => null);
+      });
+    });
+    // asistencia del próximo partido (para confirmar desde aquí)
+    effect(() => {
+      const id = this.upcoming()?.id;
+      untracked(() => {
+        this.matchAv.set({});
+        if (id) this.data.getAvailability(id).then((a) => this.matchAv.set(a)).catch(() => null);
+      });
+    });
+  }
+
+  protected playerName(id: string | null): string {
+    if (!id) return '';
+    const p = this.data.playerMap().get(id);
+    return p ? `${p.number} · ${p.nickname || p.name}` : '';
+  }
+
+  protected async setMyAv(st: Availability): Promise<void> {
+    const m = this.upcoming();
+    const me = this.sq()?.my_player_id;
+    if (!m?.id || !me) return;
+    const prev = this.matchAv()[me] ?? null;
+    const next = prev === st ? null : st;
+    this.matchAv.update((a) => {
+      const c = { ...a };
+      if (next) c[me] = next;
+      else delete c[me];
+      return c;
+    });
+    try {
+      await this.data.setAvailability(m.id, me, next);
+      if (next === 'si') this.flash('¡Nos vemos en la cancha! ⚽');
+    } catch (e) {
+      this.matchAv.update((a) => ({ ...a, ...(prev ? { [me]: prev } : {}) }));
+      this.flash(errMsg(e));
+    }
+  }
+
+  // ---------- invitar y miembros ----------
+  protected invite(): void {
+    if (!this.data.online) {
+      this.flash('Las invitaciones funcionan con la cuenta conectada');
+      return;
+    }
+    this.inviteOpen.set(true);
+  }
+
+  protected async shareInvite(): Promise<void> {
+    const s = this.sq();
+    const url = s && this.data.inviteUrl(s);
+    if (!s || !url) return;
+    const text = `⚽ Únete a ${s.name} en alineate: te avisamos de cada partido y confirmas con un toque.`;
+    try {
+      if (navigator.share) {
+        await navigator.share({ text, url });
+        return;
+      }
+    } catch (e) {
+      if ((e as DOMException).name === 'AbortError') return;
+    }
+    try {
+      await navigator.clipboard.writeText(`${text}\n${url}`);
+      this.flash('Link copiado: pégalo en el grupo');
+    } catch {
+      this.flash('Copia este link: ' + url);
+    }
+  }
+
+  protected async newInvite(): Promise<void> {
+    const s = this.sq();
+    if (!s || !confirm('¿Crear un link nuevo? El anterior deja de funcionar (los que ya se unieron siguen).')) return;
+    try {
+      await this.data.resetInvite(s.id);
+      this.flash('Link nuevo listo');
+    } catch (e) {
+      this.flash(errMsg(e));
+    }
+  }
+
+  protected async setRole(u: SquadMember, role: 'captain' | 'player'): Promise<void> {
+    const s = this.sq();
+    this.memberFor.set(null);
+    if (!s) return;
+    try {
+      await this.data.setMemberRole(s.id, u.user_id, role);
+      this.members.update((l) => l.map((x) => (x.user_id === u.user_id ? { ...x, role } : x)));
+      this.flash(role === 'captain' ? `${u.name} ahora es capitán ⭐` : `${u.name} ya no es capitán`);
+    } catch (e) {
+      this.flash(errMsg(e));
+    }
+  }
+
+  protected async removeMember(u: SquadMember): Promise<void> {
+    const s = this.sq();
+    this.memberFor.set(null);
+    if (!s || !confirm(`¿Quitar a ${u.name} del equipo?`)) return;
+    try {
+      await this.data.removeMember(s.id, u.user_id);
+      this.members.update((l) => l.filter((x) => x.user_id !== u.user_id));
+    } catch (e) {
+      this.flash(errMsg(e));
+    }
+  }
+
+  protected async leave(): Promise<void> {
+    const s = this.sq();
+    if (!s || !confirm(`¿Salir de ${s.name}? Ya no verás sus partidos.`)) return;
+    try {
+      await this.data.leaveSquad(s.id);
+    } catch (e) {
+      this.flash(errMsg(e));
+    }
+  }
 
   protected readonly upcoming = computed(() => {
     const s = this.sq();
@@ -334,11 +577,15 @@ export class TeamPage implements OnInit {
 
   protected readonly next = computed<NextCard | null>(() => {
     const s = this.sq();
-    if (!s || !this.data.loaded()) return null;
+    if (!s || !this.data.loaded() || this.role() === 'player') return null;
+    if (this.role() === 'captain') return null;
     if (!this.data.players().length) return { id: 'players', icon: '👋', title: 'Primero, tu plantel', text: 'Agrega a tus amigos con número y foto. Se usan en todos tus equipos.', cta: 'Agregar jugadores' };
     if (!s.player_ids.length) return { id: 'roster', icon: '👥', title: '¿Quiénes juegan en este equipo?', text: 'Elige de tu lista de jugadores. Puedes tener varios equipos con planteles distintos.', cta: 'Elegir plantel' };
     if (!s.lineups.length) return { id: 'lineup', icon: '⚽', title: 'Arma la alineación titular', text: 'Guárdala en el equipo y úsala en todos los partidos que quieras.', cta: 'Armar alineación' };
     if (!this.upcoming()) return { id: 'match', icon: '📅', title: '¿Cuándo es el próximo partido?', text: 'Crea el partido, manda el link y ve quién confirma.', cta: 'Crear partido' };
+    if (this.data.online && this.members().length === 1 && !this.data.readFlag('invite-hint-' + s.id)) {
+      return { id: 'invite', icon: '🤝', title: 'Suma a tus amigos al equipo', text: 'Con un link se unen y les llega cada partido: confirman sin que tengas que mandarles nada.', cta: 'Invitar' };
+    }
     return null;
   });
 
@@ -380,6 +627,10 @@ export class TeamPage implements OnInit {
     else if (id === 'roster') this.rosterOpen.set(true);
     else if (id === 'lineup') this.newLineup('Titular');
     else if (id === 'match') this.matchOpen.set(true);
+    else if (id === 'invite') {
+      this.data.writeFlag('invite-hint-' + this.sq()!.id);
+      this.invite();
+    }
   }
 
   // ---------- alineaciones ----------

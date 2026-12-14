@@ -3,6 +3,7 @@ import { authGuard } from './core/auth.guard';
 
 export const routes: Routes = [
   { path: 'login', loadComponent: () => import('./pages/login.page').then((m) => m.LoginPage), title: 'Entrar · alineate' },
+  { path: 'unirse/:code', loadComponent: () => import('./pages/join.page').then((m) => m.JoinPage), title: 'Únete al equipo · alineate' },
   { path: 'a/:id', loadComponent: () => import('./pages/view.page').then((m) => m.ViewPage), title: 'Alineación · alineate' },
   {
     path: '',

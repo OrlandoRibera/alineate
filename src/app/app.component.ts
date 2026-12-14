@@ -135,6 +135,7 @@ export class AppComponent {
     const u = this.url();
     if (u.startsWith('/login')) return false;
     if (u.startsWith('/a/') && !this.auth.loggedIn()) return false;
+    if (u.startsWith('/unirse/')) return false;
     return true;
   }
 

@@ -1,5 +1,6 @@
-// Edge Function "notify": la llama el trigger de public.availability (vía pg_net)
-// y manda un aviso push al organizador cuando alguien confirma, duda o se baja.
+// Edge Function "notify" (la llaman triggers vía pg_net):
+// - asistencia: aviso al organizador cuando alguien confirma, duda o se baja
+// - partido nuevo (type = 'match'): aviso a todos los miembros del equipo
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import webpush from 'npm:web-push@3.6.7';
 
@@ -36,7 +37,9 @@ Deno.serve(async (req) => {
     if (!cfg.hook || req.headers.get('x-hook-secret') !== cfg.hook) {
       return new Response('forbidden', { status: 403 });
     }
-    const { lineup_id, player_id, status, actor } = await req.json();
+    const body = await req.json();
+    if (body.type === 'match') return Response.json(await newMatch(body.lineup_id, body.actor));
+    const { lineup_id, player_id, status, actor } = body;
 
     const { data: lineup } = await sb.from('lineups').select('owner_id,title,data').eq('id', lineup_id).maybeSingle();
     // no se avisa al organizador de sus propios cambios
@@ -53,26 +56,57 @@ Deno.serve(async (req) => {
     const payload = JSON.stringify({
       title: (TEXT[status] ?? TEXT.duda)(name),
       body: `${lineup.title || 'Partido con amigos'} · ${going ?? 0} confirmados`,
-      url: `/editar/${lineup_id}`,
+      url: `/partido/${lineup_id}`,
       tag: `lineup-${lineup_id}`,
     });
 
-    const { data: subs } = await sb.from('push_subscriptions').select('endpoint,p256dh,auth').eq('user_id', lineup.owner_id);
-    let sent = 0;
-    for (const s of subs ?? []) {
-      try {
-        await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 60 * 60 * 12 });
-        sent++;
-      } catch (e) {
-        const code = (e as { statusCode?: number }).statusCode;
-        // suscripción vencida o desinstalada: se borra
-        if (code === 404 || code === 410) await sb.from('push_subscriptions').delete().eq('endpoint', s.endpoint);
-        else console.error('push error', code, (e as Error).message);
-      }
-    }
-    return Response.json({ sent });
+    return Response.json({ sent: await sendTo([lineup.owner_id], payload) });
   } catch (e) {
     console.error(e);
     return new Response('error', { status: 500 });
   }
 });
+
+/** Envía el aviso a todas las suscripciones de esos usuarios; borra las vencidas */
+async function sendTo(userIds: string[], payload: string): Promise<number> {
+  if (!userIds.length) return 0;
+  const { data: subs } = await sb.from('push_subscriptions').select('endpoint,p256dh,auth').in('user_id', userIds);
+  let sent = 0;
+  for (const s of subs ?? []) {
+    try {
+      await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 60 * 60 * 12 });
+      sent++;
+    } catch (e) {
+      const code = (e as { statusCode?: number }).statusCode;
+      // suscripción vencida o desinstalada: se borra
+      if (code === 404 || code === 410) await sb.from('push_subscriptions').delete().eq('endpoint', s.endpoint);
+      else console.error('push error', code, (e as Error).message);
+    }
+  }
+  return sent;
+}
+
+/** Partido nuevo: avisa al dueño y a los miembros del equipo, menos a quien lo creó */
+async function newMatch(lineupId: string, actor: string | null) {
+  const { data: m } = await sb.from('lineups').select('owner_id,title,data,squad_id').eq('id', lineupId).maybeSingle();
+  if (!m?.squad_id) return { skipped: true };
+  const { data: members } = await sb.from('squad_members').select('user_id').eq('squad_id', m.squad_id);
+  const to = [m.owner_id, ...(members ?? []).map((x) => x.user_id)].filter((u) => u && u !== actor);
+  const when = whenText(m.data?.date);
+  const place = m.data?.place ? ` · ${m.data.place}` : '';
+  const payload = JSON.stringify({
+    title: `📅 Nuevo partido: ${m.title || 'Partido'}`,
+    body: `${when}${place} · ¿Vas? Confírmalo`.replace(/^ · /, ''),
+    url: `/a/${lineupId}`,
+    tag: `match-${lineupId}`,
+  });
+  return { sent: await sendTo([...new Set(to)], payload) };
+}
+
+function whenText(v?: string): string {
+  const m = v ? /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?/.exec(v) : null;
+  if (!m) return '';
+  const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  const day = d.toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'short', timeZone: 'UTC' });
+  return m[4] ? `${day}, ${m[4]}:${m[5]}` : day;
+}

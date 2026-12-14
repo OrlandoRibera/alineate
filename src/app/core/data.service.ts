@@ -1,6 +1,6 @@
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { AuthService } from './auth.service';
-import { Availability, KIT_PRESETS, Lineup, MyProfile, Player, PlayerSnap, Squad, SquadLineup, Tactic } from './models';
+import { Availability, KIT_PRESETS, Lineup, MyProfile, Player, PlayerSnap, Squad, SquadLineup, SquadMember, SquadPreview, SquadRole, Tactic } from './models';
 import { makeTeam } from './lineup';
 import { supabase } from './supabase';
 import { hasTime, parseWhen } from './when';
@@ -18,7 +18,7 @@ interface LineupRow {
 }
 
 const LINEUP_COLS = 'id,title,data,shared,owner_name,squad_id,created_at,updated_at';
-const SQUAD_COLS = 'id,name,kit,logo,player_ids,lineups,created_at,updated_at';
+const SQUAD_COLS = 'id,name,kit,logo,player_ids,lineups,owner_id,invite_code,created_at,updated_at';
 
 export interface SharedLineup {
   lineup: Lineup;
@@ -43,7 +43,14 @@ export class DataService {
   readonly online = !!this.sb;
   readonly players = signal<Player[]>([]);
   readonly loaded = signal(false);
-  readonly playerMap = computed(() => new Map(this.players().map((p) => [p.id, p])));
+  /** jugadores de equipos ajenos donde soy miembro (para ver nombres y fotos) */
+  readonly squadPlayers = signal<Record<string, Player[]>>({});
+  readonly playerMap = computed(() => {
+    const m = new Map<string, Player>();
+    for (const list of Object.values(this.squadPlayers())) for (const p of list) m.set(p.id, p);
+    for (const p of this.players()) m.set(p.id, p);
+    return m;
+  });
 
   // ---------- equipos ----------
   readonly squads = signal<Squad[]>([]);
@@ -91,7 +98,13 @@ export class DataService {
         this.players.set(readLocal<Player[]>(this.key('players')) ?? []);
         return;
       }
-      const { data, error } = await this.sb.from('players').select('id,name,nickname,number,position,photo,user_id').order('number').order('name');
+      // solo los míos (como miembro también puedo leer los del plantel de otros equipos)
+      const { data, error } = await this.sb
+        .from('players')
+        .select('id,name,nickname,number,position,photo,user_id')
+        .eq('owner_id', this.uidOrThrow)
+        .order('number')
+        .order('name');
       if (error) throw error;
       this.players.set((data ?? []) as Player[]);
     } catch (e) {
@@ -143,14 +156,106 @@ export class DataService {
         this.squads.set(readLocal<Squad[]>(this.key('squads')) ?? []);
         return;
       }
-      const { data, error } = await this.sb.from('squads').select(SQUAD_COLS).order('created_at');
+      const me = this.uidOrThrow;
+      const [{ data, error }, mem] = await Promise.all([
+        this.sb.from('squads').select(SQUAD_COLS).order('created_at'),
+        this.sb.rpc('my_memberships'),
+      ]);
       if (error) throw error;
-      this.squads.set(((data ?? []) as Squad[]).map(normSquad));
+      const roles = new Map<string, { role: SquadRole; player_id: string | null; owner_name: string }>(
+        ((mem.data ?? []) as { squad_id: string; role: SquadRole; player_id: string | null; owner_name: string }[]).map((r) => [r.squad_id, r]),
+      );
+      const list = ((data ?? []) as Squad[]).map(normSquad).map((sq) => {
+        const r = roles.get(sq.id);
+        return sq.owner_id === me || !r ? { ...sq, role: 'owner' as const } : { ...sq, role: r.role, owner_name: r.owner_name, my_player_id: r.player_id };
+      });
+      // primero mis equipos, después donde juego
+      list.sort((a, b) => Number(a.role !== 'owner') - Number(b.role !== 'owner'));
+      this.squads.set(list);
+      this.loadSquadPlayers(list.filter((x) => x.role !== 'owner'));
     } catch (e) {
       console.error(e);
     } finally {
       this.squadsLoaded.set(true);
     }
+  }
+
+  /** Nombres y fotos del plantel de los equipos donde soy miembro */
+  private async loadSquadPlayers(list: Squad[]): Promise<void> {
+    if (!this.sb || !list.length) return;
+    const ids = [...new Set(list.flatMap((s) => s.player_ids))];
+    if (!ids.length) return;
+    const { data } = await this.sb.from('players').select('id,name,nickname,number,position,photo,user_id').in('id', ids);
+    const all = (data ?? []) as Player[];
+    const byId = new Map(all.map((p) => [p.id, p]));
+    const out: Record<string, Player[]> = {};
+    for (const s of list) out[s.id] = s.player_ids.map((id) => byId.get(id)).filter((p): p is Player => !!p).sort((a, b) => a.number - b.number);
+    this.squadPlayers.set(out);
+  }
+
+  /** Plantel de un equipo (mío o ajeno) */
+  rosterOf(sq: Squad | null | undefined): Player[] {
+    if (!sq) return [];
+    if (sq.role && sq.role !== 'owner') return this.squadPlayers()[sq.id] ?? [];
+    const set = new Set(sq.player_ids);
+    return this.players().filter((p) => set.has(p.id));
+  }
+
+  canEdit(sq: Squad | null | undefined): boolean {
+    return !!sq && (sq.role ?? 'owner') !== 'player';
+  }
+
+  // ---------- miembros ----------
+  async squadPreview(code: string): Promise<SquadPreview | null> {
+    if (!this.sb) return null;
+    const { data, error } = await this.sb.rpc('squad_preview', { p_code: code });
+    if (error) throw error;
+    return (data as SquadPreview) ?? null;
+  }
+
+  async joinSquad(code: string, playerId: string | null): Promise<string> {
+    if (!this.sb) throw new Error('Necesitas conexión');
+    const { data, error } = await this.sb.rpc('join_squad', { p_code: code, p_player: playerId });
+    if (error) throw error;
+    await this.loadSquads();
+    return data as string;
+  }
+
+  async leaveSquad(id: string): Promise<void> {
+    if (this.sb) {
+      const { error } = await this.sb.rpc('leave_squad', { p_squad: id });
+      if (error) throw error;
+    }
+    this.squads.update((l) => l.filter((s) => s.id !== id));
+    if (this.currentSquadId() === id) this.currentSquadId.set(this.squads()[0]?.id ?? null);
+  }
+
+  async squadMembers(id: string): Promise<SquadMember[]> {
+    if (!this.sb) return [];
+    const { data, error } = await this.sb.rpc('squad_members_list', { p_squad: id });
+    if (error) throw error;
+    return (data ?? []) as SquadMember[];
+  }
+
+  async setMemberRole(squad: string, user: string, role: 'captain' | 'player'): Promise<void> {
+    const { error } = await this.sb!.rpc('set_member_role', { p_squad: squad, p_user: user, p_role: role });
+    if (error) throw error;
+  }
+
+  async removeMember(squad: string, user: string): Promise<void> {
+    const { error } = await this.sb!.rpc('remove_member', { p_squad: squad, p_user: user });
+    if (error) throw error;
+  }
+
+  async resetInvite(squad: string): Promise<string> {
+    const { data, error } = await this.sb!.rpc('reset_invite', { p_squad: squad });
+    if (error) throw error;
+    this.squads.update((l) => l.map((s) => (s.id === squad ? { ...s, invite_code: data as string } : s)));
+    return data as string;
+  }
+
+  inviteUrl(sq: Squad): string | null {
+    return sq.invite_code ? `${location.origin}/unirse/${sq.invite_code}` : null;
   }
 
   /** Espera a que estén cargados los equipos */
@@ -176,7 +281,7 @@ export class DataService {
     if (this.sb) {
       const { data, error } = await this.sb.from('squads').upsert(row).select(SQUAD_COLS).single();
       if (error) throw error;
-      saved = normSquad(data as Squad);
+      saved = { ...normSquad(data as Squad), role: 'owner' };
     } else {
       saved = { ...saved, created_at: sq.created_at ?? new Date().toISOString(), updated_at: new Date().toISOString() };
     }
@@ -209,8 +314,9 @@ export class DataService {
 
   /** Guarda (o crea) una alineación con nombre dentro del equipo */
   async saveSquadLineup(squadId: string, sl: SquadLineup): Promise<SquadLineup> {
-    const sq = this.squads().find((s) => s.id === squadId);
-    if (!sq) throw new Error('No encontramos el equipo');
+    const found = this.squads().find((s) => s.id === squadId);
+    if (!found) throw new Error('No encontramos el equipo');
+    const sq = { ...found };
     const data: Lineup = { ...sl.data, id: null, title: '', date: '', place: '', snap: {} };
     delete data.look;
     delete data.source;
@@ -224,6 +330,15 @@ export class DataService {
     const roster = [...sq.player_ids, ...[...used].filter((id) => !sq.player_ids.includes(id))];
     const next: SquadLineup = { ...sl, name: sl.name.trim() || 'Alineación', updated_at: new Date().toISOString(), data };
     const lineups = sq.lineups.some((x) => x.id === sl.id) ? sq.lineups.map((x) => (x.id === sl.id ? next : x)) : [...sq.lineups, next];
+    if (sq.role && sq.role !== 'owner') {
+      // capitán: solo puede tocar las alineaciones
+      if (this.sb) {
+        const { error } = await this.sb.rpc('save_squad_lineups', { p_squad: sq.id, p_lineups: lineups });
+        if (error) throw error;
+      }
+      this.squads.update((l) => l.map((x) => (x.id === sq.id ? { ...found, lineups } : x)));
+      return next;
+    }
     await this.saveSquad({ ...sq, player_ids: roster, lineups });
     return next;
   }
@@ -312,7 +427,7 @@ export class DataService {
     if (this.sb) {
       const { data: row, error } = await this.sb
         .from('lineups')
-        .upsert({ id, title: l.title, data, owner_name: this.auth.user()?.name ?? null, squad_id: l.squad_id ?? null })
+        .upsert({ id, title: l.title, data, squad_id: l.squad_id ?? null, ...this.matchOwner(l) })
         .select(LINEUP_COLS)
         .single();
       if (error) throw error;
@@ -324,6 +439,13 @@ export class DataService {
     const saved: Lineup = { ...data, squad_id: l.squad_id ?? null, shared: prev?.shared ?? false, created_at: prev?.created_at ?? now, updated_at: now };
     writeLocal(this.key('lineups'), [saved, ...all.filter((x) => x.id !== id)]);
     return saved;
+  }
+
+  /** Un capitán guarda los partidos a nombre del dueño del equipo */
+  private matchOwner(l: Lineup): { owner_id?: string; owner_name: string | null } {
+    const sq = this.squads().find((s) => s.id === l.squad_id);
+    if (sq && sq.role && sq.role !== 'owner' && sq.owner_id) return { owner_id: sq.owner_id, owner_name: sq.owner_name ?? null };
+    return { owner_name: this.auth.user()?.name ?? null };
   }
 
   async getLineup(id: string): Promise<Lineup | null> {

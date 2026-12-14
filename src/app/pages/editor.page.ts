@@ -131,7 +131,9 @@ export class EditorPage implements OnInit {
 
   /** jugadores del plantel del equipo (si no tiene plantel, todos) */
   protected readonly pool = computed<Player[]>(() => {
-    const ids = this.squad()?.player_ids ?? [];
+    const sq = this.squad();
+    if (sq && sq.role && sq.role !== 'owner') return this.data.rosterOf(sq);
+    const ids = sq?.player_ids ?? [];
     const all = this.data.players();
     if (!ids.length) return all;
     const set = new Set(ids);
@@ -264,6 +266,10 @@ export class EditorPage implements OnInit {
 
   /** Plantel: en el equipo se edita desde su página; sin jugadores, en Jugadores */
   private goRoster(): void {
+    if (this.squad()?.role && this.squad()!.role !== 'owner') {
+      this.flash('El plantel lo arma el dueño del equipo');
+      return;
+    }
     if (!this.data.players().length) this.router.navigateByUrl('/jugadores');
     else this.router.navigate(['/equipo', this.squad()?.id ?? ''], { queryParams: { plantel: 1 } });
   }
@@ -299,7 +305,7 @@ export class EditorPage implements OnInit {
     if (this.mode() === 'lineup') {
       const sq = squads.find((s) => s.id === this.squadId());
       const sl = sq?.lineups.find((l) => l.id === this.lineupId());
-      if (!sq || !sl) {
+      if (!sq || !sl || !this.data.canEdit(sq)) {
         this.router.navigateByUrl('/', { replaceUrl: true });
         return;
       }
@@ -317,6 +323,12 @@ export class EditorPage implements OnInit {
       this.busy.set('Cargando…');
       try {
         const l = await this.data.getLineup(id);
+        const sq = squads.find((s) => s.id === l?.squad_id);
+        if (l && sq && !this.data.canEdit(sq)) {
+          // los jugadores ven el partido y confirman en la vista del link
+          this.router.navigate(['/a', id], { replaceUrl: true });
+          return;
+        }
         if (l) this.lineup.set(l);
         else this.flash('No encontramos ese partido');
       } catch (e) {
