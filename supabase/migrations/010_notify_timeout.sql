@@ -1,0 +1,2 @@
+-- Los avisos esperan hasta 15 s a la función notify (el primer arranque puede tardar más de 5 s)
+-- (mismo cuerpo que 005/009 con timeout_milliseconds := 15000 en net.http_post)
