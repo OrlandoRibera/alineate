@@ -328,7 +328,7 @@ import { WhenPipe } from '../core/when';
     .chip.add { border-style: dashed; color: var(--accent); }
     .hero { display: flex; align-items: center; gap: 12px; margin-bottom: 12px;
       .kit { width: 64px; flex: none; }
-      .who { flex: 1; min-width: 0; h1 { margin: 0; font-size: 26px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } small { color: var(--muted); } }
+      .who { flex: 1; min-width: 0; h1 { margin: 0; font-size: 24px; line-height: 1.15; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } small { color: var(--muted); } }
       .edit { padding: 10px 12px; } }
     .plan-card { display: flex; gap: 10px; padding: 12px; border-radius: 16px; margin-bottom: 12px;
       background: linear-gradient(135deg, rgba(198,241,53,.14), rgba(198,241,53,.03) 60%), var(--card); border: 1px solid rgba(198,241,53,.35);
@@ -359,7 +359,8 @@ import { WhenPipe } from '../core/when';
       > span:first-child { display: grid; } small { color: var(--muted); font-size: 12px; } }
     .fab { text-decoration: none; }
     .rb { margin-left: 5px; font-size: 10px; font-weight: 900; color: var(--accent); }
-    .hero .invite { padding: 9px 12px; white-space: nowrap; }
+    .hero .invite { padding: 8px 10px; white-space: nowrap; font-size: 14px; }
+    .hero .kit { width: 54px !important; }
     .rsvp { display: flex; align-items: center; gap: 6px; margin: -6px 0 14px; padding: 10px 12px; border-radius: 0 0 16px 16px; background: rgba(255,255,255,.04); border: 1px solid var(--line); border-top: 0;
       .q { font-weight: 800; margin-right: auto; font-size: 14px; } .link { color: var(--accent); text-decoration: none; font-weight: 700; }
       .avb { min-height: 38px; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--line); background: rgba(255,255,255,.05); color: var(--text); font-weight: 700; font-size: 13px; cursor: pointer; }

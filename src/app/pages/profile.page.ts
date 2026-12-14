@@ -5,6 +5,7 @@ import { AuthService } from '../core/auth.service';
 import { DataService } from '../core/data.service';
 import { MyProfile, POSITIONS } from '../core/models';
 import { PushService } from '../core/push.service';
+import { InstallService } from '../core/install.service';
 import { errMsg, resizePhoto } from '../core/utils';
 
 @Component({
@@ -79,10 +80,11 @@ import { errMsg, resizePhoto } from '../core/utils';
             <button type="button" class="primary" (click)="enablePush()" [disabled]="push.busy()">Activar avisos</button>
           }
           @case ('ios-install') {
-            <p>En iPhone primero instala la app: toca <b>Compartir</b> <span aria-hidden="true">⎋</span> → <b>Agregar a inicio</b>, ábrela desde ahí y vuelve a esta pantalla.</p>
+            <p>En iPhone los avisos llegan solo con la app instalada en el inicio. Son 3 toques:</p>
+            <button type="button" class="primary" (click)="install.start()">📲 Cómo instalarla</button>
           }
           @case ('denied') {
-            <p>Bloqueaste los avisos para este sitio. Actívalos en los ajustes del navegador (permisos de notificaciones) y recarga.</p>
+            <p>Los avisos están bloqueados. En iPhone: <b>Ajustes → Notificaciones → alineate</b>. En Android: mantén presionado el ícono → <b>Información de la app → Notificaciones</b>.</p>
           }
           @case ('unsupported') {
             <p>Este navegador no permite avisos. Prueba con Chrome en Android o con la app instalada en iPhone.</p>
@@ -125,6 +127,7 @@ export class ProfilePage implements OnInit {
   protected readonly data = inject(DataService);
   protected readonly auth = inject(AuthService);
   protected readonly push = inject(PushService);
+  protected readonly install = inject(InstallService);
   protected readonly list = signal<MyProfile[] | null>(null);
   protected readonly previews = signal<Record<string, string>>({});
   protected readonly toast = signal<string | null>(null);

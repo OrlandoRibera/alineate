@@ -4,11 +4,13 @@ import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } fro
 import { filter, map } from 'rxjs';
 import { AuthService } from './core/auth.service';
 import { PushService } from './core/push.service';
+import { InstallService } from './core/install.service';
+import { InstallComponent } from './ui/install.component';
 
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [RouterOutlet, RouterLink, RouterLinkActive],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, InstallComponent],
   template: `
     @if (showChrome()) {
       <header class="top">
@@ -28,6 +30,9 @@ import { PushService } from './core/push.service';
       </header>
     }
 
+    @if (showInstall()) {
+      <app-install />
+    }
     <main [class.with-tabs]="showChrome()"><router-outlet /></main>
 
     @if (showChrome()) {
@@ -61,6 +66,9 @@ import { PushService } from './core/push.service';
           <div><strong>{{ u.name }}</strong><small>{{ u.email }}</small></div>
         </div>
         <a class="ghost row" routerLink="/perfil" (click)="menu.set(false)">🙋 Mi perfil de jugador y avisos</a>
+        @if (!install.installed()) {
+          <button type="button" class="ghost row" (click)="menu.set(false); install.start()">📲 Instalar la app en el celular</button>
+        }
         @if (push.state() === 'off') {
           <button type="button" class="ghost row" (click)="enablePush()" [disabled]="push.busy()">🔔 Activar avisos de confirmaciones</button>
         } @else if (push.state() === 'on') {
@@ -105,6 +113,7 @@ export class AppComponent {
   private readonly router = inject(Router);
   protected readonly menu = signal(false);
   protected readonly push = inject(PushService);
+  protected readonly install = inject(InstallService);
 
   protected async enablePush(): Promise<void> {
     try {
@@ -121,6 +130,12 @@ export class AppComponent {
     ),
     { initialValue: '/' },
   );
+
+  /** La tarjeta de instalar / avisos solo en las pantallas principales */
+  protected showInstall(): boolean {
+    const u = this.url().split('?')[0];
+    return this.auth.loggedIn() && (u === '/' || u.startsWith('/equipo/') && !u.includes('/alineacion/') || u === '/partidos' || u.startsWith('/a/'));
+  }
 
   protected inTeam(): boolean {
     return this.url().startsWith('/equipo');
